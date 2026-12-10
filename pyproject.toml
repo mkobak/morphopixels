@@ -1,0 +1,29 @@
+[project]
+name = "morphopixels"
+version = "0.1.0"
+description = "Growing neural cellular automata in PyTorch: a reimplementation of Mordvintsev et al. (Distill, 2020) with our own experiments."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "imageio>=2.38.2",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "torch>=2.15.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "nca"
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

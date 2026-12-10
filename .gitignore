@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# uv's project-local virtual environment (rebuilt from uv.lock by `uv sync`)
+.venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Training outputs stay local. Figures in experiments/ and the exported
+# .onnx models in web/ are committed.
+checkpoints/
+runs/
+
+# Secrets such as API keys
+.env
+
+# Editors and macOS
+.vscode/
+.idea/
+.DS_Store
