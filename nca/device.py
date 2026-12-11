@@ -3,7 +3,7 @@
 import torch
 
 
-def get_device(name: str | None = None) -> torch.device:
+def get_device(name: str | torch.device | None = None) -> torch.device:
     """Return the device to use.
 
     With no argument, prefer the Apple GPU ("mps") and fall back to the CPU.

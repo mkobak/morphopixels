@@ -5,7 +5,6 @@ description = "Growing neural cellular automata in PyTorch: a reimplementation o
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "imageio>=2.38.2",
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
     "pillow>=13.0.0",

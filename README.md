@@ -16,3 +16,7 @@ Requires [uv](https://docs.astral.sh/uv/). On an Apple Silicon Mac, training run
 uv sync          # create .venv and install the exact versions in uv.lock
 uv run pytest    # run the tests
 ```
+
+## Credits
+
+The lizard target is the lizard emoji from Google's [Noto Emoji](https://github.com/googlefonts/noto-emoji), the same target as in the paper. See [data/SOURCES.md](data/SOURCES.md) for its source and license.
