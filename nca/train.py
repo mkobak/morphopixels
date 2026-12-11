@@ -1,15 +1,19 @@
-"""Training the cell rule. Milestone 2: stage 1, growing from the seed."""
+"""Training the cell rule.
+
+Stage 1 (growing): every batch starts from the seed.
+Stage 2 (persisting): batches are drawn from a pool of earlier results and written back.
+"""
 
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import torch
-import torch.nn.functional as F
 from torch import nn
 
 from nca.ca import make_seed, step
 from nca.device import get_device
+from nca.evaluate import per_sample_loss
 from nca.model import CellRule
 
 
@@ -22,7 +26,15 @@ class TrainConfig:
     min_steps: int = 64  # each rollout runs a random number of CA steps
     max_steps: int = 96  # between min_steps and max_steps (inclusive)
     fire_rate: float = 0.5  # chance that a cell updates in a step
+    pool_size: int = 0  # 0: always start from the seed (stage 1); >0: sample pool (stage 2)
     seed: int = 0  # random seed, for reproducible runs
+
+
+@dataclass
+class TrainResult:
+    rule: CellRule
+    losses: list[float]  # the loss of every iteration
+    pool: torch.Tensor | None  # the final sample pool, if one was used
 
 
 def normalize_gradients(model: nn.Module) -> None:
@@ -37,15 +49,33 @@ def normalize_gradients(model: nn.Module) -> None:
             p.grad /= p.grad.norm() + 1e-8  # + 1e-8 avoids dividing by zero
 
 
+def sample_from_pool(
+    pool: torch.Tensor, batch_size: int, target: torch.Tensor, seed: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Draw a batch from the pool, worst first, and replace the worst with a fresh seed.
+
+    Returns the pool indices and the batch. The batch is a copy (indexing with a
+    tensor of indices copies), so changing it does not change the pool.
+    """
+    idx = torch.randperm(len(pool))[:batch_size].to(pool.device)  # random, without replacement
+    x = pool[idx]
+    order = per_sample_loss(x, target).argsort(descending=True)  # worst first
+    idx, x = idx[order], x[order]
+    x[0] = seed[0]  # the worst becomes a seed again, so growing is never forgotten
+    return idx, x
+
+
 def train(
     target: torch.Tensor,
     config: TrainConfig | None = None,
     device: torch.device | str | None = None,
+    checkpoint_path: str | Path | None = None,
+    checkpoint_every: int = 1000,
     log_every: int = 100,
-) -> tuple[CellRule, list[float]]:
+) -> TrainResult:
     """Train a CellRule to grow `target` (shape (4, H, W), RGBA) from a single seed cell.
 
-    Returns the trained rule and the loss of every iteration.
+    With checkpoint_path, the rule is saved every checkpoint_every iterations and at the end.
     """
     config = config or TrainConfig()
     device = get_device(device)
@@ -55,25 +85,32 @@ def train(
     optimizer = torch.optim.Adam(rule.parameters(), lr=config.lr)
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=[config.lr_drop_at], gamma=0.1)
 
-    # The same target for every grid in the batch: expand() repeats it without copying memory.
-    targets = target.to(device).expand(config.batch_size, -1, -1, -1)
-    height, width = target.shape[-2:]
-    seed = make_seed(height, width, batch=config.batch_size, device=device)
+    target = target.to(device)
+    seed = make_seed(*target.shape[-2:], device=device)  # (1, channels, H, W)
+    pool = seed.repeat(config.pool_size, 1, 1, 1) if config.pool_size else None
 
     losses = []
     start = time.perf_counter()
     for i in range(1, config.iterations + 1):
+        if pool is None:
+            x = seed.repeat(config.batch_size, 1, 1, 1)
+        else:
+            idx, x = sample_from_pool(pool, config.batch_size, target, seed)
+
         n_steps = int(torch.randint(config.min_steps, config.max_steps + 1, ()))
-        x = seed
         for _ in range(n_steps):
             x = step(x, rule, fire_rate=config.fire_rate)
-        loss = F.mse_loss(x[:, :4], targets)  # score RGBA only; hidden channels are free
+        loss = per_sample_loss(x, target).mean()  # score RGBA only; hidden channels are free
 
         optimizer.zero_grad()  # gradients add up across backward() calls, so clear the old ones
         loss.backward()  # backpropagation through all n_steps steps
         normalize_gradients(rule)
         optimizer.step()
         scheduler.step()
+
+        if pool is not None:
+            # detach(): store the values only, not the autograd history of the last ~80 steps.
+            pool[idx] = x.detach()
 
         losses.append(loss.item())  # .item() copies the number to Python (waits for the GPU)
         if log_every and i % log_every == 0:
@@ -83,7 +120,9 @@ def train(
                 f"  {time.perf_counter() - start:6.0f}s",
                 flush=True,
             )
-    return rule, losses
+        if checkpoint_path and (i % checkpoint_every == 0 or i == config.iterations):
+            save_checkpoint(checkpoint_path, rule, config, losses)
+    return TrainResult(rule, losses, pool)
 
 
 def save_checkpoint(path: str | Path, rule: CellRule, config: TrainConfig, losses: list[float]) -> None:

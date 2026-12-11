@@ -1,12 +1,20 @@
-"""Turn CA states into pictures: RGB on a white background, for figures and GIFs."""
+"""Pictures and charts: CA states as RGB images and GIFs, and the standard result charts."""
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from PIL import Image, ImageDraw, ImageFont
 
 from nca.ca import ALPHA
+
+# Chart colours: series in a fixed order (blue, orange, ...), recessive greys for everything else.
+SERIES_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+TEXT, SECONDARY, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+
+
+# ---------------------------------------------------------------- states as pictures
 
 
 def to_rgb(x: torch.Tensor) -> torch.Tensor:
@@ -50,3 +58,125 @@ def save_gif(
             ImageDraw.Draw(img).text((5, 3), labels[i], fill=(25, 25, 25), font=font)
         images.append(img)
     images[0].save(path, save_all=True, append_images=images[1:], duration=round(1000 / fps), loop=0)
+
+
+def plot_strip(
+    states: list[torch.Tensor],
+    target: torch.Tensor,
+    shown_steps: list[int],
+    trained_steps: tuple[int, int],
+    path: str | Path,
+) -> None:
+    """A row of snapshots at `shown_steps`, steps after the training window marked, then the target."""
+    low, high = trained_steps
+    fig, axes = plt.subplots(1, len(shown_steps) + 1, figsize=(1.45 * (len(shown_steps) + 1), 2.1))
+    for ax, t in zip(axes, shown_steps):
+        ax.imshow(to_image(states[t]))
+        ax.set_title(f"step {t}" + ("\nbeyond training" if t > high else "\n"), fontsize=9,
+                     color=SECONDARY if t > high else TEXT)
+    axes[-1].imshow(to_image(target.unsqueeze(0)))
+    axes[-1].set_title("target\n", fontsize=9, color=TEXT)
+    for ax in axes:
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.suptitle(f"Grown from one seed cell. Training ran {low}–{high} steps; later steps were never trained.",
+                 fontsize=10, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------- charts
+
+
+def style_chart(ax, title: str, subtitle: str, xlabel: str, ylabel: str) -> None:
+    """Shared look: left-aligned title and subtitle, grey hairline grid and axes, log y."""
+    ax.set_yscale("log")
+    ax.set_title(title, loc="left", color=TEXT, fontsize=11, pad=20)
+    ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=SECONDARY, fontsize=8, va="bottom")
+    ax.set_xlabel(xlabel, color=SECONDARY)
+    ax.set_ylabel(ylabel, color=SECONDARY)
+    ax.grid(True, color=GRID, linewidth=0.6)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(AXIS)
+    ax.tick_params(which="both", colors=SECONDARY, labelsize=8)  # "both": log axes also have minor ticks
+
+
+def plot_training_loss(losses: list[float], lr_drop_at: int, title: str, path: str | Path) -> None:
+    """Loss of every training iteration (pale) and its moving average (dark), log scale."""
+    window = min(100, len(losses))  # short trial runs have fewer than 100 iterations
+    iterations = np.arange(1, len(losses) + 1)
+    average = np.convolve(losses, np.ones(window) / window, mode="valid")  # moving average
+
+    fig, ax = plt.subplots(figsize=(6.5, 3.6))
+    ax.plot(iterations, losses, color=SERIES_COLOURS[0], alpha=0.25, linewidth=0.8)
+    ax.plot(iterations[window - 1 :], average, color=SERIES_COLOURS[0], linewidth=2)
+    ax.axvline(lr_drop_at, color=AXIS, linestyle="--", linewidth=1)
+    ax.text(lr_drop_at, 0.97, "  learning rate ÷ 10", transform=ax.get_xaxis_transform(),
+            color=SECONDARY, fontsize=9, va="top")
+    style_chart(ax, title, f"pale: each iteration · dark: average over {window} iterations",
+                "training iteration", "loss (MSE on RGBA, log scale)")
+    ax.set_xlim(0, len(losses))
+    fig.savefig(path, dpi=150, bbox_inches="tight")  # "tight" keeps axis labels inside the image
+    plt.close(fig)
+
+
+def plot_losses_over_time(
+    series: dict[str, np.ndarray],
+    empty_loss: float,
+    trained_steps: tuple[int, int],
+    path: str | Path,
+) -> None:
+    """Loss against the target at every CA step, one line per model.
+
+    series maps a model's name to its losses_over_time() array (steps + 1, n_grids):
+    the line is the median over grids, the band runs from best to worst grid.
+    With several models, each line is labelled at its right end.
+    """
+    fig, ax = plt.subplots(figsize=(6.5, 3.6))
+    ax.axvspan(*trained_steps, color=GRID, linewidth=0)
+    ax.text(sum(trained_steps) / 2, 0.85, "trained", rotation=90, transform=ax.get_xaxis_transform(),
+            ha="center", va="top", color=SECONDARY, fontsize=8)
+    ax.axhline(empty_loss, color=AXIS, linestyle="--", linewidth=1)
+    ax.text(0.01, empty_loss * 1.15, "empty grid (every cell dead)", transform=ax.get_yaxis_transform(),
+            ha="left", va="bottom", color=SECONDARY, fontsize=8)
+
+    for (name, losses), colour in zip(series.items(), SERIES_COLOURS):
+        steps = np.arange(len(losses))
+        median = np.median(losses, axis=1)
+        ax.fill_between(steps, losses.min(axis=1), losses.max(axis=1), color=colour, alpha=0.2, linewidth=0)
+        ax.plot(steps, median, color=colour, linewidth=2)
+        if len(series) > 1:
+            ax.annotate(name, (steps[-1], median[-1]), xytext=(6, 0), textcoords="offset points",
+                        va="center", color=TEXT, fontsize=9, annotation_clip=False)
+
+    n_steps = len(next(iter(series.values()))) - 1
+    n_grids = next(iter(series.values())).shape[1]
+    style_chart(ax, f"Loss against the target during a {n_steps:,}-step run",
+                f"{n_grids} lizards per model, grown from the seed · line: median · band: best to worst",
+                "CA step", "loss (MSE on RGBA, log scale)")
+    ax.set_xlim(0, n_steps)
+    ax.set_ylim(top=empty_loss * 2.5)  # headroom for the "empty grid" label
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_state_grid(x: torch.Tensor, titles: list[str], ncols: int, title: str, path: str | Path) -> None:
+    """Several grids of a batch side by side, each with its own small title."""
+    nrows = -(-len(x) // ncols)  # ceiling division
+    fig, axes = plt.subplots(nrows, ncols, figsize=(1.3 * ncols, 1.45 * nrows + 0.4), squeeze=False)
+    for i, ax in enumerate(axes.flat):
+        ax.set_xticks([])
+        ax.set_yticks([])
+        if i < len(x):
+            ax.imshow(to_image(x[i : i + 1]))
+            ax.set_title(titles[i], fontsize=8, color=SECONDARY)
+        else:
+            ax.axis("off")
+    fig.suptitle(title, fontsize=10, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
