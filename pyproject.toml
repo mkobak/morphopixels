@@ -3,10 +3,14 @@ name = "morphopixels"
 version = "0.1.0"
 description = "Growing neural cellular automata in PyTorch: a reimplementation of Mordvintsev et al. (Distill, 2020) with our own experiments."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
+    "onnx>=1.23.2",
+    "onnxscript>=0.7.2",
     "pillow>=13.0.0",
     "torch>=2.15.0",
 ]
@@ -24,5 +28,6 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
+    "onnxruntime>=1.32.0",
     "pytest>=9.2.0",
 ]

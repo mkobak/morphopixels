@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MorphoPixels: a lizard that regrows</title>
+  <meta name="description" content="A neural cellular automaton in the browser: every pixel runs the same tiny neural network, and together they grow a lizard and regrow what you cut away.">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>MorphoPixels</h1>
+      <p class="lead">Every pixel is a cell running the same tiny neural network. Together they grow a lizard from a single cell, and regrow what you cut away.</p>
+    </header>
+
+    <div class="stage">
+      <div class="grid-frame">
+        <canvas id="grid" width="72" height="72" aria-label="The cellular automaton. Click or drag to cut away cells."></canvas>
+        <canvas id="brush" aria-hidden="true"></canvas>
+      </div>
+
+      <div class="controls">
+        <p class="hint">Click or drag on the lizard to cut away cells.</p>
+
+        <fieldset class="models">
+          <legend>Model</legend>
+          <label><input type="radio" name="model" value="growing"><span>growing</span></label>
+          <label><input type="radio" name="model" value="persisting"><span>persisting</span></label>
+          <label><input type="radio" name="model" value="regenerating" checked><span>regenerating</span></label>
+        </fieldset>
+        <p id="description" class="description"></p>
+
+        <div class="buttons">
+          <button id="reset" type="button">Start again</button>
+          <button id="pause" type="button">Pause</button>
+        </div>
+
+        <label class="slider">Cut size
+          <input id="radius" type="range" min="3" max="16" value="8">
+        </label>
+        <label class="slider">Speed
+          <input id="speed" type="range" min="10" max="240" step="10" value="60">
+        </label>
+
+        <p id="status" class="status" aria-live="polite">Loading the model…</p>
+      </div>
+    </div>
+
+    <footer>
+      <p>A PyTorch reimplementation of <a href="https://distill.pub/2020/growing-ca/">Growing Neural Cellular Automata</a> (Mordvintsev, Randazzo, Niklasson &amp; Levin, Distill, 2020).</p>
+      <p>Code, training and experiments: <a href="https://github.com/mkobak/morphopixels">github.com/mkobak/morphopixels</a>.</p>
+    </footer>
+  </main>
+</body>
+</html>
