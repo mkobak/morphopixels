@@ -1,9 +1,8 @@
-"""Milestone 1: what the cell rule does before any training.
+"""What the cell rule does before training.
 
-Top row: the rule as initialised (last layer zero) changes nothing, so the seed
-stays a single cell. Lower rows: with a random last layer the cells grow and
-change colour, but the values grow exponentially. Training has to find a rule
-that is both useful and stable.
+Top row: the zero-initialised rule leaves the seed unchanged. Lower rows: with a
+random last layer the cells grow and change colour, but their values grow
+exponentially.
 
 Run from the repo root:  uv run python experiments/01_untrained_rollout.py
 """
@@ -46,8 +45,8 @@ def main() -> None:
         len(rules), len(SHOWN_STEPS), figsize=(1.5 * len(SHOWN_STEPS) + 1.2, 1.6 * len(rules))
     )
     for row, (label, rule) in enumerate(rules.items()):
-        torch.manual_seed(100)  # the same coin flips for every row
-        with torch.no_grad():  # no training here: don't record operations for backpropagation
+        torch.manual_seed(100)  # the same random updates for every row
+        with torch.no_grad():
             states = rollout(make_seed(GRID, GRID, device=device), rule.to(device), STEPS)
 
         for col, t in enumerate(SHOWN_STEPS):

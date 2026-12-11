@@ -1,11 +1,21 @@
-"""The CA mechanics: the seed, alive masking, the random update, steps and rollouts."""
+"""The CA mechanics: the seed, alive masking, the random update, steps, rollouts and disc masks."""
 
 import copy
+import math
 
 import pytest
 import torch
 
-from nca.ca import ALPHA, alive_mask, make_seed, random_update_mask, rollout, step
+from nca.ca import (
+    ALPHA,
+    alive_mask,
+    disc_masks,
+    make_seed,
+    random_disc_masks,
+    random_update_mask,
+    rollout,
+    step,
+)
 from nca.model import CellRule
 
 MPS = torch.backends.mps.is_available()
@@ -81,14 +91,39 @@ def test_steps_on_mps_match_cpu(random_rule):
     torch.manual_seed(1)
     x_cpu = make_seed(32, 32, batch=2)
     x_mps = x_cpu.to("mps")
-    # Module.to() moves a model in place (unlike Tensor.to(), which returns a copy),
-    # so copy the rule first to keep a CPU version.
+    # Module.to() works in place, so move a copy and keep the original on the CPU.
     rule_mps = copy.deepcopy(random_rule).to("mps")
 
-    # Draw the random masks once, on the CPU, so both devices see the same coin flips.
+    # Masks drawn once on the CPU, so both devices apply the same random updates.
     for _ in range(20):
         mask = random_update_mask(x_cpu)
         x_cpu = step(x_cpu, random_rule, update_mask=mask)
         x_mps = step(x_mps, rule_mps, update_mask=mask.to("mps"))
 
     torch.testing.assert_close(x_mps.cpu(), x_cpu, rtol=1e-4, atol=1e-4)
+
+
+def test_disc_mask_geometry():
+    # A disc of radius 0.5 centred on a 101x101 grid spans 25 cells in each direction.
+    mask = disc_masks(101, 101, centres=torch.tensor([[0.0, 0.0]]), radii=torch.tensor([0.5]))
+    assert mask.shape == (1, 1, 101, 101)
+    area = mask.sum().item()
+    assert abs(area - math.pi * 25**2) / (math.pi * 25**2) < 0.02
+    assert torch.equal(mask, mask.flip(-1)) and torch.equal(mask, mask.flip(-2))  # symmetric
+
+
+def test_disc_position_follows_xy_convention():
+    # x runs left to right, y top to bottom: a disc at (0.5, -0.5) lies in the top-right quarter.
+    mask = disc_masks(40, 40, centres=torch.tensor([[0.5, -0.5]]), radii=torch.tensor([0.2]))[0, 0]
+    assert mask[:20, 20:].sum() == mask.sum() > 0
+
+
+def test_random_discs_lie_inside_the_grid():
+    torch.manual_seed(0)
+    masks = random_disc_masks(200, 72, 72)
+    assert set(masks.unique().tolist()) == {0.0, 1.0}
+    edge = masks[..., 0, :].sum() + masks[..., -1, :].sum() + masks[..., :, 0].sum() + masks[..., :, -1].sum()
+    assert edge == 0
+    # Radii between 0.1 and 0.4 are 3.6 to 14.2 cells here, so areas of about 40 to 630 cells.
+    areas = masks.sum(dim=(1, 2, 3))
+    assert areas.min() >= 30 and areas.max() <= 700

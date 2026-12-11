@@ -1,8 +1,10 @@
-"""Training: gradient normalisation, the sample pool, short runs that learn, reproducibility, checkpoints."""
+"""Training: gradient normalisation, the sample pool and damage, short runs that learn, reproducibility,
+checkpoints."""
 
 import math
 from dataclasses import replace
 
+import pytest
 import torch
 from torch import nn
 
@@ -54,6 +56,28 @@ def test_pool_batch_is_worst_first_with_a_fresh_seed():
     assert torch.equal(pool, pool_before)  # and the pool itself was not touched
 
 
+def test_pool_batch_damages_the_best():
+    # Grid i holds i + 1 in every channel, so the worst-first order is 5, 4, 3, 2, 1, 0
+    # and no cell is zero before the damage.
+    pool = torch.ones(6, 16, 32, 32) * torch.arange(1.0, 7.0).view(6, 1, 1, 1)
+    torch.manual_seed(0)
+    idx, batch = sample_from_pool(pool, 6, torch.zeros(4, 32, 32), make_seed(32, 32), damage_n=2)
+
+    assert idx.tolist() == [5, 4, 3, 2, 1, 0]
+    assert torch.equal(batch[1:4], pool[idx[1:4]])  # the middle of the batch is untouched
+    for grid, i in zip(batch[-2:], idx[-2:]):
+        cleared = grid == 0
+        assert cleared.any()
+        assert torch.equal(cleared, cleared[:1].expand_as(cleared))  # whole cells, every channel at once
+        assert torch.equal(grid[~cleared], pool[i][~cleared])  # all other cells unchanged
+
+
+@pytest.mark.parametrize("pool_size, damage_n", [(0, 1), (16, TINY.batch_size)])
+def test_damage_needs_a_pool_and_room_for_the_seed(pool_size, damage_n):
+    with pytest.raises(ValueError):
+        train(square_target(), replace(TINY, pool_size=pool_size, damage_n=damage_n), device="cpu")
+
+
 def test_short_training_run_learns():
     result = train(square_target(), TINY, device="cpu", log_every=0)
     assert len(result.losses) == TINY.iterations
@@ -64,7 +88,7 @@ def test_short_training_run_learns():
 
 
 def test_pool_training_writes_results_back():
-    config = replace(TINY, pool_size=16)  # dataclasses.replace: a copy with some fields changed
+    config = replace(TINY, pool_size=16)
     result = train(square_target(), config, device="cpu", log_every=0)
 
     assert result.pool.shape == (16, 16, 16, 16)
@@ -75,7 +99,8 @@ def test_pool_training_writes_results_back():
 
 
 def test_same_seed_same_run():
-    config = replace(TINY, iterations=10, pool_size=16)
+    # With a pool and damage, so that every source of randomness is covered.
+    config = replace(TINY, iterations=10, pool_size=16, damage_n=1)
     first = train(square_target(), config, device="cpu", log_every=0).losses
     again = train(square_target(), config, device="cpu", log_every=0).losses
     other = train(square_target(), replace(config, seed=1), device="cpu", log_every=0).losses

@@ -1,4 +1,4 @@
-"""Milestone 0: the environment works and the Apple GPU gives the same answers as the CPU."""
+"""Device selection, and agreement between the Apple GPU and the CPU."""
 
 import pytest
 import torch
@@ -20,7 +20,7 @@ def test_default_device_prefers_mps():
 
 @pytest.mark.skipif(not MPS, reason="needs an Apple GPU (mps backend)")
 def test_mps_convolution_matches_cpu():
-    # Shapes like our CA: a batch of 8 grids, 16 channels per cell, 72x72 cells.
+    # CA-sized input: a batch of 8 grids, 16 channels, 72x72 cells.
     torch.manual_seed(0)
     x = torch.randn(8, 16, 72, 72)
     w = torch.randn(32, 16, 3, 3)

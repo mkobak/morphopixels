@@ -6,8 +6,8 @@ import numpy as np
 import torch
 from PIL import Image
 
-TARGET_SIZE = 40  # the paper's lizard is 40x40 pixels...
-GRID_SIZE = 72  # ...in a 72x72 grid: a 16-cell margin to grow into (and, later, to cut)
+TARGET_SIZE = 40  # targets are scaled to fit 40x40 cells, as in the paper,
+GRID_SIZE = 72  # and centred in a 72x72 grid with a 16-cell margin
 
 
 def load_target(path: str | Path, size: int = TARGET_SIZE, grid: int = GRID_SIZE) -> torch.Tensor:
@@ -17,11 +17,11 @@ def load_target(path: str | Path, size: int = TARGET_SIZE, grid: int = GRID_SIZE
     placed in the middle of an empty grid x grid canvas.
     """
     img = Image.open(path).convert("RGBA")
-    img.thumbnail((size, size), Image.Resampling.LANCZOS)  # shrinks in place, smooth edges
+    img.thumbnail((size, size), Image.Resampling.LANCZOS)  # in place, keeps the aspect ratio
 
     rgba = torch.from_numpy(np.asarray(img, dtype=np.float32) / 255.0)  # (h, w, 4)
-    rgba = rgba.permute(2, 0, 1)  # (4, h, w): channels first, like the CA state
-    rgba[:3] *= rgba[3:4]  # premultiply: half-transparent keeps half its colour, transparent none
+    rgba = rgba.permute(2, 0, 1)  # (4, h, w), channels first like the CA state
+    rgba[:3] *= rgba[3:4]  # premultiply colours by alpha
 
     _, h, w = rgba.shape
     top, left = (grid - h) // 2, (grid - w) // 2

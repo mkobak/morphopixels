@@ -11,7 +11,6 @@ LIZARD = Path(__file__).parents[1] / "data" / "lizard.png"
 
 
 def test_image_is_shrunk_and_centred(tmp_path):
-    # tmp_path is a built-in pytest fixture: a fresh empty folder for this test.
     path = tmp_path / "red.png"
     Image.new("RGBA", (30, 15), (255, 0, 0, 255)).save(path)  # 30 wide, 15 high, opaque red
 

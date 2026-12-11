@@ -1,4 +1,4 @@
-"""The cellular automaton around the rule: the seed, alive masking, one step, and rollouts.
+"""The cellular automaton around the rule: the seed, alive masking, steps, rollouts and damage.
 
 A state is a tensor of shape (batch, channels, H, W). Channels 0-3 are RGBA,
 the rest are hidden channels the rule can use as memory or signals.
@@ -31,7 +31,7 @@ def alive_mask(x: torch.Tensor) -> torch.Tensor:
     The 3x3 max-pool takes the largest alpha in each cell's neighbourhood.
     Returns a bool tensor of shape (batch, 1, H, W).
     """
-    alpha = x[:, ALPHA : ALPHA + 1]  # slicing (not indexing) keeps the channel axis
+    alpha = x[:, ALPHA : ALPHA + 1]  # (batch, 1, H, W)
     return F.max_pool2d(alpha, kernel_size=3, stride=1, padding=1) > ALIVE_THRESHOLD
 
 
@@ -55,7 +55,7 @@ def step(
     alive_before = alive_mask(x)
     if update_mask is None:
         update_mask = random_update_mask(x, fire_rate)
-    # The (batch, 1, H, W) mask broadcasts over all channels: a cell updates fully or not at all.
+    # A cell updates all of its channels or none of them.
     x = x + rule(x) * update_mask
     alive_after = alive_mask(x)
     return x * (alive_before & alive_after).to(x.dtype)
@@ -68,3 +68,38 @@ def rollout(x: torch.Tensor, rule: nn.Module, steps: int, fire_rate: float = 0.5
         x = step(x, rule, fire_rate=fire_rate)
         states.append(x)
     return states
+
+
+def disc_masks(height: int, width: int, centres: torch.Tensor, radii: torch.Tensor) -> torch.Tensor:
+    """1.0 inside each disc and 0.0 outside, shape (n, 1, H, W).
+
+    centres (n, 2) holds (x, y) and radii (n,) the radius of each disc, in
+    coordinates that run from -1 to 1 across the grid, left to right and top to
+    bottom.
+    """
+    y = torch.linspace(-1, 1, height, device=centres.device).view(1, height, 1)
+    x = torch.linspace(-1, 1, width, device=centres.device).view(1, 1, width)
+    dx = x - centres[:, 0].view(-1, 1, 1)
+    dy = y - centres[:, 1].view(-1, 1, 1)
+    inside = dx**2 + dy**2 < radii.view(-1, 1, 1) ** 2
+    return inside.unsqueeze(1).to(torch.float32)
+
+
+def random_disc_masks(
+    n: int, height: int, width: int, device: torch.device | str | None = None
+) -> torch.Tensor:
+    """n random discs, as in the paper: centres uniform in [-0.5, 0.5]², radii uniform in [0.1, 0.4].
+
+    The largest disc reaches 0.9 from the centre, so every disc lies inside the grid.
+    """
+    centres = torch.rand(n, 2, device=device) - 0.5
+    radii = torch.rand(n, device=device) * 0.3 + 0.1
+    return disc_masks(height, width, centres, radii)
+
+
+def damage(x: torch.Tensor, masks: torch.Tensor) -> torch.Tensor:
+    """Clear the cells inside the masks: every channel set to zero, so those cells are dead.
+
+    masks is (batch, 1, H, W) with 1 where cells are removed, for example from disc_masks.
+    """
+    return x * (1 - masks)

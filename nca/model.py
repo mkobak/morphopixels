@@ -1,7 +1,6 @@
-"""The rule book of a single cell: perceive the 3x3 neighbourhood, then compute a change of state.
+"""The cell update rule: perceive the 3x3 neighbourhood, then compute a change of state.
 
-Every cell runs the same rule. Both parts are convolutions, which is exactly
-"apply the same function at every position of the grid".
+Every cell applies the same rule, so both parts are convolutions.
 """
 
 import torch
@@ -36,8 +35,8 @@ class CellRule(nn.Module):
         # = (3 * channels, 1, 3, 3). Output channels come in triples per input
         # channel: [c0 identity, c0 sobel x, c0 sobel y, c1 identity, ...].
         weight = perception_filters().repeat(channels, 1, 1).unsqueeze(1)
-        # A buffer moves with .to(device) and is saved with the model,
-        # but it is not a parameter, so the optimiser never changes it.
+        # A buffer, not a parameter: it follows the module across devices and is
+        # saved in its state dict, but is never trained.
         self.register_buffer("perception_weight", weight)
 
         # 1x1 convolutions: the same small network applied to every cell.
@@ -46,8 +45,7 @@ class CellRule(nn.Module):
             nn.ReLU(),
             nn.Conv2d(hidden, channels, kernel_size=1),
         )
-        # Start the last layer at zero: an untrained rule changes nothing,
-        # so training starts from a stable "do nothing" CA.
+        # Zero-initialised last layer: an untrained rule leaves the state unchanged.
         nn.init.zeros_(self.update[-1].weight)
         nn.init.zeros_(self.update[-1].bias)
 

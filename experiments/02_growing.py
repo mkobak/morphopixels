@@ -1,6 +1,7 @@
-"""Milestone 2: stage 1 of the paper, learning to grow the lizard from a single cell.
+"""Growing: train a cell rule to grow the lizard from a single cell.
 
-Trains a cell rule (about 25 minutes on an M5 Pro GPU), saves it to
+The first experiment of Mordvintsev et al. (2020): every training batch starts
+from the seed. Trains for about 25 minutes on an M5 Pro GPU, saves the rule to
 checkpoints/growing.pt, then makes four figures in experiments/figures/:
   02_growing_loss.png        the training loss of every iteration
   02_growing_strip.png       growth from the seed, and decay after the training horizon
@@ -56,10 +57,10 @@ def main() -> None:
         print(f"saved {CHECKPOINT.relative_to(ROOT)}")
 
     FIGURES.mkdir(exist_ok=True)
-    plot_training_loss(losses, config["lr_drop_at"], "Training loss, stage 1: growing the lizard",
+    plot_training_loss(losses, config["lr_drop_at"], "Training loss: growing the lizard",
                        FIGURES / "02_growing_loss.png")
 
-    # One lizard for the strip and the GIF. Fixed seeds: the same coin flips every run.
+    # One lizard for the strip and the GIF; fixed seeds keep the figures reproducible.
     torch.manual_seed(1)
     with torch.no_grad():
         states = rollout(make_seed(*target.shape[-2:], device=device), rule, max(SHOWN_STEPS[-1], GIF_STEPS))

@@ -20,20 +20,15 @@ TEXT, SECONDARY, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 def to_rgb(x: torch.Tensor) -> torch.Tensor:
     """(batch, channels, H, W) state -> (batch, 3, H, W) RGB in [0, 1] on a white background.
 
-    As in the paper, colours are premultiplied by alpha (a half-transparent red
-    cell stores RGB = (0.5, 0, 0) with alpha 0.5), so laying a cell over white
-    is simply rgb + (1 - alpha).
+    Colours are premultiplied by alpha, as in the paper, so compositing over
+    white is rgb + (1 - alpha).
     """
     alpha = x[:, ALPHA : ALPHA + 1].clamp(0, 1)
     return (x[:, :3] + 1 - alpha).clamp(0, 1)
 
 
 def to_image(x: torch.Tensor) -> np.ndarray:
-    """The first grid of a batch as an (H, W, 3) numpy array for matplotlib or Pillow.
-
-    PyTorch puts channels first (C, H, W); image libraries want them last (H, W, C).
-    .detach() leaves the autograd graph, .cpu() copies off the GPU, .numpy() converts.
-    """
+    """The first grid of a batch as an (H, W, 3) numpy array, channels last, for matplotlib or Pillow."""
     return to_rgb(x)[0].permute(1, 2, 0).detach().cpu().numpy()
 
 
@@ -129,12 +124,15 @@ def plot_losses_over_time(
     empty_loss: float,
     trained_steps: tuple[int, int],
     path: str | Path,
+    cut_at: int | None = None,
+    subtitle: str | None = None,
 ) -> None:
     """Loss against the target at every CA step, one line per model.
 
     series maps a model's name to its losses_over_time() array (steps + 1, n_grids):
     the line is the median over grids, the band runs from best to worst grid.
-    With several models, each line is labelled at its right end.
+    With several models, each line is labelled at its right end. cut_at marks
+    the step at which part of each grid was cut away.
     """
     fig, ax = plt.subplots(figsize=(6.5, 3.6))
     ax.axvspan(*trained_steps, color=GRID, linewidth=0)
@@ -143,6 +141,10 @@ def plot_losses_over_time(
     ax.axhline(empty_loss, color=AXIS, linestyle="--", linewidth=1)
     ax.text(0.01, empty_loss * 1.15, "empty grid (every cell dead)", transform=ax.get_yaxis_transform(),
             ha="left", va="bottom", color=SECONDARY, fontsize=8)
+    if cut_at is not None:
+        ax.axvline(cut_at, color=TEXT, linestyle=":", linewidth=1)
+        ax.text(cut_at, 0.85, "disc cut out ", transform=ax.get_xaxis_transform(),
+                ha="right", va="top", color=SECONDARY, fontsize=8)
 
     for (name, losses), colour in zip(series.items(), SERIES_COLOURS):
         steps = np.arange(len(losses))
@@ -156,16 +158,24 @@ def plot_losses_over_time(
     n_steps = len(next(iter(series.values()))) - 1
     n_grids = next(iter(series.values())).shape[1]
     style_chart(ax, f"Loss against the target during a {n_steps:,}-step run",
-                f"{n_grids} lizards per model, grown from the seed · line: median · band: best to worst",
+                subtitle or f"{n_grids} lizards per model, grown from the seed · line: median · band: best to worst",
                 "CA step", "loss (MSE on RGBA, log scale)")
     ax.set_xlim(0, n_steps)
-    ax.set_ylim(top=empty_loss * 2.5)  # headroom for the "empty grid" label
+    highest = max(losses.max() for losses in series.values())
+    ax.set_ylim(top=max(empty_loss * 2.5, highest * 1.5))  # headroom for the "empty grid" label
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
-def plot_state_grid(x: torch.Tensor, titles: list[str], ncols: int, title: str, path: str | Path) -> None:
-    """Several grids of a batch side by side, each with its own small title."""
+def plot_state_grid(
+    x: torch.Tensor,
+    titles: list[str],
+    ncols: int,
+    title: str,
+    path: str | Path,
+    row_labels: list[str] | None = None,
+) -> None:
+    """Several grids of a batch side by side, each with its own small title, optionally a label per row."""
     nrows = -(-len(x) // ncols)  # ceiling division
     fig, axes = plt.subplots(nrows, ncols, figsize=(1.3 * ncols, 1.45 * nrows + 0.4), squeeze=False)
     for i, ax in enumerate(axes.flat):
@@ -176,6 +186,8 @@ def plot_state_grid(x: torch.Tensor, titles: list[str], ncols: int, title: str, 
             ax.set_title(titles[i], fontsize=8, color=SECONDARY)
         else:
             ax.axis("off")
+        if row_labels and i % ncols == 0:
+            ax.set_ylabel(row_labels[i // ncols], fontsize=9, color=TEXT)
     fig.suptitle(title, fontsize=10, color=TEXT)
     fig.tight_layout()
     fig.savefig(path, dpi=150)

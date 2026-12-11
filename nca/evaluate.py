@@ -1,10 +1,10 @@
-"""Measuring how well a rule does: the loss of each grid, and how it develops over long runs."""
+"""Measuring how well a rule does: the loss of each grid, and how it develops over long runs and after damage."""
 
 import numpy as np
 import torch
 from torch import nn
 
-from nca.ca import make_seed, step
+from nca.ca import damage, make_seed, step
 
 
 def per_sample_loss(x: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
@@ -16,17 +16,29 @@ def per_sample_loss(x: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     return ((x[:, :4] - target) ** 2).mean(dim=(1, 2, 3))
 
 
-def losses_over_time(rule: nn.Module, target: torch.Tensor, steps: int, n_grids: int = 16) -> np.ndarray:
+def losses_over_time(
+    rule: nn.Module,
+    target: torch.Tensor,
+    steps: int,
+    n_grids: int = 16,
+    cut_at: int | None = None,
+    masks: torch.Tensor | None = None,
+) -> np.ndarray:
     """Grow n_grids grids from the seed for `steps` steps and record every grid's loss after every step.
 
     Returns shape (steps + 1, n_grids); row t is the loss after t steps. Runs on
     the target's device. Steps one at a time instead of using rollout(), which
     would keep every state in memory.
+
+    With cut_at, the cells inside masks (n_grids, 1, H, W) are removed after
+    cut_at steps, and row cut_at holds the loss right after the cut.
     """
     x = make_seed(*target.shape[-2:], batch=n_grids, device=target.device)
     losses = []
     with torch.no_grad():
         for t in range(steps + 1):
+            if t == cut_at:
+                x = damage(x, masks)
             losses.append(per_sample_loss(x, target).cpu())
             if t < steps:
                 x = step(x, rule)

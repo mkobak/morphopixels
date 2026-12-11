@@ -1,12 +1,14 @@
-"""Milestone 3: stage 2 of the paper, keeping the lizard stable with a sample pool.
+"""Persisting: train with a sample pool so that the grown lizard stays stable.
 
-Trains a cell rule with a pool of 1,024 grids (about 25 minutes on an M5 Pro GPU),
-saves it to checkpoints/persisting.pt, then makes five figures in experiments/figures/:
+The second experiment of Mordvintsev et al. (2020): training batches are drawn
+from a pool of 1,024 earlier results and written back. Trains for about 25
+minutes on an M5 Pro GPU, saves the rule to checkpoints/persisting.pt, then
+makes five figures in experiments/figures/:
   03_persisting_loss.png        the training loss of every iteration
   03_persisting_pool.png        what the pool holds at the end of training
   03_persisting_strip.png       growth from the seed, far beyond the training horizon
   03_persisting.gif             the same as an animation
-  03_growing_vs_persisting.png  loss over 2,000 steps, compared with the stage-1 model
+  03_growing_vs_persisting.png  loss over 2,000 steps, compared with the growing model
 
 Run from the repo root:
   uv run python experiments/03_persisting.py                  # train, then make the figures
@@ -37,7 +39,7 @@ ROOT = Path(__file__).parents[1]
 TARGET = ROOT / "data" / "lizard.png"
 CHECKPOINT = ROOT / "checkpoints" / "persisting.pt"
 POOL_SAMPLE = ROOT / "checkpoints" / "persisting_pool_sample.pt"  # 16 pool members, for the pool figure
-GROWING = ROOT / "checkpoints" / "growing.pt"  # from milestone 2, for the comparison
+GROWING = ROOT / "checkpoints" / "growing.pt"  # trained by 02_growing.py, for comparison
 FIGURES = Path(__file__).parent / "figures"
 
 POOL_SIZE = 1024
@@ -71,7 +73,7 @@ def main() -> None:
 
     FIGURES.mkdir(exist_ok=True)
     trained_steps = (config["min_steps"], config["max_steps"])
-    plot_training_loss(losses, config["lr_drop_at"], "Training loss, stage 2: persisting (sample pool)",
+    plot_training_loss(losses, config["lr_drop_at"], "Training loss: persisting (sample pool)",
                        FIGURES / "03_persisting_loss.png")
 
     # What the pool holds: 16 random members, best to worst.
@@ -81,7 +83,7 @@ def main() -> None:
                     title=f"16 random members of the {POOL_SIZE:,}-grid pool after training, best to worst",
                     path=FIGURES / "03_persisting_pool.png")
 
-    # One lizard for the strip and the GIF. Fixed seeds: the same coin flips every run.
+    # One lizard for the strip and the GIF; fixed seeds keep the figures reproducible.
     torch.manual_seed(1)
     with torch.no_grad():
         states = rollout(make_seed(*target.shape[-2:], device=device), rule, max(SHOWN_STEPS[-1], GIF_STEPS))

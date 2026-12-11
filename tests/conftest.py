@@ -1,5 +1,4 @@
-"""Shared test fixtures. pytest loads this file automatically and hands a fixture
-to every test that names it as an argument (a fresh copy for each test)."""
+"""Shared test fixtures."""
 
 import pytest
 import torch

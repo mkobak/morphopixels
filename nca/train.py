@@ -1,7 +1,10 @@
 """Training the cell rule.
 
-Stage 1 (growing): every batch starts from the seed.
-Stage 2 (persisting): batches are drawn from a pool of earlier results and written back.
+Without a pool, every batch starts from the seed and the rule learns to grow the
+target. With a sample pool, batches are drawn from earlier results and written
+back, so the rule also learns to keep the shape stable over long runs. With
+damage, the best grids of each pool batch lose a random disc of cells, so the
+rule also learns to regrow missing parts.
 """
 
 import time
@@ -11,7 +14,7 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from nca.ca import make_seed, step
+from nca.ca import damage, make_seed, random_disc_masks, step
 from nca.device import get_device
 from nca.evaluate import per_sample_loss
 from nca.model import CellRule
@@ -26,7 +29,8 @@ class TrainConfig:
     min_steps: int = 64  # each rollout runs a random number of CA steps
     max_steps: int = 96  # between min_steps and max_steps (inclusive)
     fire_rate: float = 0.5  # chance that a cell updates in a step
-    pool_size: int = 0  # 0: always start from the seed (stage 1); >0: sample pool (stage 2)
+    pool_size: int = 0  # 0: every batch starts from the seed; >0: draw batches from a sample pool
+    damage_n: int = 0  # with a pool: how many grids per batch lose a random disc
     seed: int = 0  # random seed, for reproducible runs
 
 
@@ -38,11 +42,10 @@ class TrainResult:
 
 
 def normalize_gradients(model: nn.Module) -> None:
-    """Scale the gradient of each parameter tensor to length 1, in place.
+    """Scale each parameter's gradient to unit norm, in place.
 
-    Backpropagating through ~80 steps can make gradients explode or vanish.
-    Their size is then meaningless, but their direction still points downhill;
-    Adam decides how far to step.
+    Gradients backpropagated through many CA steps can explode or vanish, so only
+    their direction is kept and the optimiser sets the step size.
     """
     for p in model.parameters():
         if p.grad is not None:
@@ -50,9 +53,12 @@ def normalize_gradients(model: nn.Module) -> None:
 
 
 def sample_from_pool(
-    pool: torch.Tensor, batch_size: int, target: torch.Tensor, seed: torch.Tensor
+    pool: torch.Tensor, batch_size: int, target: torch.Tensor, seed: torch.Tensor, damage_n: int = 0
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Draw a batch from the pool, worst first, and replace the worst with a fresh seed.
+
+    With damage_n, the damage_n best grids, at the end of the batch, each lose a
+    random disc of cells.
 
     Returns the pool indices and the batch. The batch is a copy (indexing with a
     tensor of indices copies), so changing it does not change the pool.
@@ -61,7 +67,11 @@ def sample_from_pool(
     x = pool[idx]
     order = per_sample_loss(x, target).argsort(descending=True)  # worst first
     idx, x = idx[order], x[order]
-    x[0] = seed[0]  # the worst becomes a seed again, so growing is never forgotten
+    x[0] = seed[0]  # keeps the rule practising growth from the seed
+    if damage_n:
+        # The best grids are the closest to finished, so they are the ones with something to repair.
+        masks = random_disc_masks(damage_n, *x.shape[-2:], device=x.device)
+        x[-damage_n:] = damage(x[-damage_n:], masks)
     return idx, x
 
 
@@ -78,6 +88,8 @@ def train(
     With checkpoint_path, the rule is saved every checkpoint_every iterations and at the end.
     """
     config = config or TrainConfig()
+    if config.damage_n and not (config.pool_size and config.damage_n < config.batch_size):
+        raise ValueError("damage_n needs a sample pool (pool_size > 0) and must be smaller than batch_size")
     device = get_device(device)
     torch.manual_seed(config.seed)
 
@@ -95,24 +107,24 @@ def train(
         if pool is None:
             x = seed.repeat(config.batch_size, 1, 1, 1)
         else:
-            idx, x = sample_from_pool(pool, config.batch_size, target, seed)
+            idx, x = sample_from_pool(pool, config.batch_size, target, seed, config.damage_n)
 
         n_steps = int(torch.randint(config.min_steps, config.max_steps + 1, ()))
         for _ in range(n_steps):
             x = step(x, rule, fire_rate=config.fire_rate)
-        loss = per_sample_loss(x, target).mean()  # score RGBA only; hidden channels are free
+        loss = per_sample_loss(x, target).mean()  # RGBA only; the hidden channels are unconstrained
 
-        optimizer.zero_grad()  # gradients add up across backward() calls, so clear the old ones
-        loss.backward()  # backpropagation through all n_steps steps
+        optimizer.zero_grad()
+        loss.backward()  # backpropagation through time, across all n_steps
         normalize_gradients(rule)
         optimizer.step()
         scheduler.step()
 
         if pool is not None:
-            # detach(): store the values only, not the autograd history of the last ~80 steps.
+            # Store values only; keeping the autograd history would chain iterations together.
             pool[idx] = x.detach()
 
-        losses.append(loss.item())  # .item() copies the number to Python (waits for the GPU)
+        losses.append(loss.item())
         if log_every and i % log_every == 0:
             recent = sum(losses[-log_every:]) / log_every
             print(
