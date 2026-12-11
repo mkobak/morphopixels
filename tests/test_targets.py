@@ -1,11 +1,11 @@
-"""Loading target images: size, position, premultiplied colours."""
+"""Loading target images: size, position, premultiplied colours, where the body is."""
 
 from pathlib import Path
 
 import torch
 from PIL import Image
 
-from nca.targets import load_target
+from nca.targets import body_rows, load_target
 
 LIZARD = Path(__file__).parents[1] / "data" / "lizard.png"
 
@@ -39,3 +39,9 @@ def test_lizard_target():
     assert 0 <= target.min() and target.max() <= 1
     assert torch.all(target[:3] <= target[3:4] + 1e-6)  # premultiplied: colour never exceeds alpha
     assert target[:, :16].abs().sum() == 0 and target[:, -16:].abs().sum() == 0  # empty margins
+
+
+def test_body_rows():
+    target = torch.zeros(4, 12, 12)
+    target[3, 4:9, 5] = 0.01  # faint pixels count too
+    assert body_rows(target) == (4, 9)

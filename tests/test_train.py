@@ -1,5 +1,5 @@
-"""Training: gradient normalisation, the sample pool and damage, short runs that learn, reproducibility,
-checkpoints."""
+"""Training: gradient normalisation, the sample pool, damage and fragments, short runs that learn,
+reproducibility, checkpoints."""
 
 import math
 from dataclasses import replace
@@ -72,10 +72,32 @@ def test_pool_batch_damages_the_best():
         assert torch.equal(grid[~cleared], pool[i][~cleared])  # all other cells unchanged
 
 
-@pytest.mark.parametrize("pool_size, damage_n", [(0, 1), (16, TINY.batch_size)])
-def test_damage_needs_a_pool_and_room_for_the_seed(pool_size, damage_n):
+def test_pool_batch_keeps_fragments_before_the_damaged():
+    pool = torch.ones(6, 16, 32, 32) * torch.arange(1.0, 7.0).view(6, 1, 1, 1)  # as above
+    target = torch.zeros(4, 32, 32)
+    target[3, 8:24, 12:20] = 1.0  # a body from row 8 to row 23
+    torch.manual_seed(0)
+    idx, batch = sample_from_pool(pool, 6, target, make_seed(32, 32), damage_n=1, fragment_n=2)
+
+    assert torch.equal(batch[1:3], pool[idx[1:3]])  # untouched
+    for grid, i in zip(batch[3:5], idx[3:5]):
+        kept = grid[0, :, 0] != 0  # the rows that are left
+        rows = kept.nonzero().flatten()
+        assert 8 <= rows.min() and rows.max() < 24  # a piece of the body...
+        assert len(rows) == rows.max() - rows.min() + 1  # ...in one band
+        assert torch.equal(grid[:, kept], pool[i][:, kept])  # kept rows unchanged
+        assert grid[:, ~kept].abs().sum() == 0  # every other row cleared
+    assert (batch[5] == 0).any()  # the best grid still loses a disc
+
+
+@pytest.mark.parametrize(
+    "pool_size, damage_n, fragment_n",
+    [(0, 1, 0), (16, TINY.batch_size, 0), (0, 0, 1), (16, 2, TINY.batch_size - 2)],
+)
+def test_damage_needs_a_pool_and_room_for_the_seed(pool_size, damage_n, fragment_n):
+    config = replace(TINY, pool_size=pool_size, damage_n=damage_n, fragment_n=fragment_n)
     with pytest.raises(ValueError):
-        train(square_target(), replace(TINY, pool_size=pool_size, damage_n=damage_n), device="cpu")
+        train(square_target(), config, device="cpu")
 
 
 def test_short_training_run_learns():
@@ -99,8 +121,8 @@ def test_pool_training_writes_results_back():
 
 
 def test_same_seed_same_run():
-    # With a pool and damage, so that every source of randomness is covered.
-    config = replace(TINY, iterations=10, pool_size=16, damage_n=1)
+    # With a pool, damage and fragments, so that every source of randomness is covered.
+    config = replace(TINY, iterations=10, pool_size=16, damage_n=1, fragment_n=1)
     first = train(square_target(), config, device="cpu", log_every=0).losses
     again = train(square_target(), config, device="cpu", log_every=0).losses
     other = train(square_target(), replace(config, seed=1), device="cpu", log_every=0).losses

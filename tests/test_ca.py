@@ -1,4 +1,4 @@
-"""The CA mechanics: the seed, alive masking, the random update, steps, rollouts and disc masks."""
+"""The CA mechanics: the seed, alive masking, the random update, steps, rollouts, disc and fragment masks."""
 
 import copy
 import math
@@ -9,9 +9,11 @@ import torch
 from nca.ca import (
     ALPHA,
     alive_mask,
+    band_masks,
     disc_masks,
     make_seed,
     random_disc_masks,
+    random_fragment_masks,
     random_update_mask,
     rollout,
     step,
@@ -127,3 +129,25 @@ def test_random_discs_lie_inside_the_grid():
     # Radii between 0.1 and 0.4 are 3.6 to 14.2 cells here, so areas of about 40 to 630 cells.
     areas = masks.sum(dim=(1, 2, 3))
     assert areas.min() >= 30 and areas.max() <= 700
+
+
+def test_band_masks():
+    masks = band_masks(6, 4, tops=torch.tensor([1, 3]), bottoms=torch.tensor([3, 6]))
+    assert masks.shape == (2, 1, 6, 4)
+    assert masks[0, 0, :, 0].tolist() == [0, 1, 1, 0, 0, 0]  # rows 1 and 2
+    assert masks[1, 0, :, 0].tolist() == [0, 0, 0, 1, 1, 1]  # rows 3 to 5
+    assert torch.equal(masks, masks[..., :1].expand_as(masks))  # whole rows
+
+
+def test_random_fragments_keep_one_piece_of_the_body():
+    torch.manual_seed(0)
+    top, bottom = 10, 50  # a body 40 rows long
+    kept = 1 - random_fragment_masks(300, 64, 8, top, bottom)[:, 0, :, 0]  # (n, rows), 1 where kept
+    lengths = kept.sum(dim=1)
+    first = kept.argmax(dim=1)
+    last = 63 - kept.flip(1).argmax(dim=1)
+    assert lengths.min() >= 4 and lengths.max() <= 24  # 10% to 60% of the body
+    assert torch.equal(lengths, (last - first + 1).float())  # one unbroken band of rows
+    assert first.min() >= top and last.max() < bottom  # inside the body
+    head_ends, tail_ends = (first == top).sum(), (last == bottom - 1).sum()
+    assert 70 < head_ends < 140 and 70 < tail_ends < 140  # about a third each

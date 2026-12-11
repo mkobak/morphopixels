@@ -192,3 +192,56 @@ def plot_state_grid(
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+# Sequential blue, light (near zero) to dark (high), for one-hue magnitude scales.
+SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+
+
+def plot_piece_grid(
+    shares: dict[str, np.ndarray],
+    edges: list[float],
+    labels: dict[tuple[int, int], str],
+    title: str,
+    subtitle: str,
+    colour_label: str,
+    path: str | Path,
+) -> None:
+    """One panel per model: a square for every piece of a body, coloured by a share from 0 to 1.
+
+    shares[name][i, j] belongs to the piece from edges[i] to edges[j] along the
+    body (NaN where j <= i). Pieces start along the x axis and end along the y
+    axis, so head ends form the left column, tail ends the top row and the
+    smallest pieces the diagonal. labels names some pieces by their (i, j).
+    """
+    from matplotlib.colors import LinearSegmentedColormap
+
+    cmap = LinearSegmentedColormap.from_list("sequential", SEQUENTIAL)
+    n = len(edges) - 1
+    fig, axes = plt.subplots(1, len(shares), figsize=(4.6 * len(shares) + 1.0, 5.2), squeeze=False)
+    for ax, (name, share) in zip(axes[0], shares.items()):
+        grid = share[:n, 1:].T  # rows: where the piece ends; columns: where it starts
+        mesh = ax.pcolormesh(np.ma.masked_invalid(grid), cmap=cmap, vmin=0, vmax=1,
+                             edgecolors="white", linewidth=1.5)
+        for (i, j), text in labels.items():
+            ax.text(i + 0.5, j - 0.5, text, ha="center", va="center", fontsize=6.5,
+                    color="white" if share[i, j] > 0.55 else TEXT)
+        ax.set_aspect("equal")
+        ax.set_title(name, fontsize=9, color=TEXT)
+        ticks = np.arange(n) + 0.5
+        ax.set_xticks(ticks[::2], [f"{e:.0%}" for e in edges[:-1:2]])
+        ax.set_yticks(ticks[1::2], [f"{e:.0%}" for e in edges[2::2]])
+        ax.set_xlabel("piece starts at", color=SECONDARY, fontsize=8)
+        ax.set_ylabel("piece ends at", color=SECONDARY, fontsize=8)
+        ax.tick_params(colors=SECONDARY, labelsize=7, length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+    bar = fig.colorbar(mesh, ax=axes[0].tolist(), shrink=0.7, pad=0.03)
+    bar.set_label(colour_label, color=SECONDARY, fontsize=8)
+    bar.ax.tick_params(colors=SECONDARY, labelsize=7)
+    bar.ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+    bar.outline.set_visible(False)
+    fig.suptitle(title, x=0.02, ha="left", fontsize=11, color=TEXT)
+    fig.text(0.02, 0.905, subtitle, ha="left", fontsize=8, color=SECONDARY)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)

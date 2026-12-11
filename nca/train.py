@@ -4,7 +4,9 @@ Without a pool, every batch starts from the seed and the rule learns to grow the
 target. With a sample pool, batches are drawn from earlier results and written
 back, so the rule also learns to keep the shape stable over long runs. With
 damage, the best grids of each pool batch lose a random disc of cells, so the
-rule also learns to regrow missing parts.
+rule also learns to regrow missing parts. With fragments, some grids keep only a
+piece of the body cut straight across, so the rule also learns to rebuild the
+whole body from a piece.
 """
 
 import time
@@ -14,10 +16,11 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from nca.ca import damage, make_seed, random_disc_masks, step
+from nca.ca import damage, make_seed, random_disc_masks, random_fragment_masks, step
 from nca.device import get_device
 from nca.evaluate import per_sample_loss
 from nca.model import CellRule
+from nca.targets import body_rows
 
 
 @dataclass
@@ -31,6 +34,7 @@ class TrainConfig:
     fire_rate: float = 0.5  # chance that a cell updates in a step
     pool_size: int = 0  # 0: every batch starts from the seed; >0: draw batches from a sample pool
     damage_n: int = 0  # with a pool: how many grids per batch lose a random disc
+    fragment_n: int = 0  # with a pool: how many grids per batch keep only a fragment of the body
     seed: int = 0  # random seed, for reproducible runs
 
 
@@ -53,12 +57,19 @@ def normalize_gradients(model: nn.Module) -> None:
 
 
 def sample_from_pool(
-    pool: torch.Tensor, batch_size: int, target: torch.Tensor, seed: torch.Tensor, damage_n: int = 0
+    pool: torch.Tensor,
+    batch_size: int,
+    target: torch.Tensor,
+    seed: torch.Tensor,
+    damage_n: int = 0,
+    fragment_n: int = 0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Draw a batch from the pool, worst first, and replace the worst with a fresh seed.
 
     With damage_n, the damage_n best grids, at the end of the batch, each lose a
-    random disc of cells.
+    random disc of cells. With fragment_n, the fragment_n grids before those keep
+    only a fragment of the body: a band of rows, as if cut straight across, which
+    suits a target whose body runs from the top of the grid to the bottom.
 
     Returns the pool indices and the batch. The batch is a copy (indexing with a
     tensor of indices copies), so changing it does not change the pool.
@@ -72,6 +83,10 @@ def sample_from_pool(
         # The best grids are the closest to finished, so they are the ones with something to repair.
         masks = random_disc_masks(damage_n, *x.shape[-2:], device=x.device)
         x[-damage_n:] = damage(x[-damage_n:], masks)
+    if fragment_n:
+        end = len(x) - damage_n
+        masks = random_fragment_masks(fragment_n, *x.shape[-2:], *body_rows(target), device=x.device)
+        x[end - fragment_n : end] = damage(x[end - fragment_n : end], masks)
     return idx, x
 
 
@@ -88,8 +103,11 @@ def train(
     With checkpoint_path, the rule is saved every checkpoint_every iterations and at the end.
     """
     config = config or TrainConfig()
-    if config.damage_n and not (config.pool_size and config.damage_n < config.batch_size):
-        raise ValueError("damage_n needs a sample pool (pool_size > 0) and must be smaller than batch_size")
+    damaged = config.damage_n + config.fragment_n
+    if damaged and not (config.pool_size and damaged < config.batch_size):
+        raise ValueError(
+            "damage_n and fragment_n need a sample pool (pool_size > 0) and must leave room for the seed"
+        )
     device = get_device(device)
     torch.manual_seed(config.seed)
 
@@ -107,7 +125,9 @@ def train(
         if pool is None:
             x = seed.repeat(config.batch_size, 1, 1, 1)
         else:
-            idx, x = sample_from_pool(pool, config.batch_size, target, seed, config.damage_n)
+            idx, x = sample_from_pool(
+                pool, config.batch_size, target, seed, config.damage_n, config.fragment_n
+            )
 
         n_steps = int(torch.randint(config.min_steps, config.max_steps + 1, ()))
         for _ in range(n_steps):

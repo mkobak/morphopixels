@@ -28,3 +28,9 @@ def load_target(path: str | Path, size: int = TARGET_SIZE, grid: int = GRID_SIZE
     target = torch.zeros(4, grid, grid)
     target[:, top : top + h, left : left + w] = rgba
     return target
+
+
+def body_rows(target: torch.Tensor) -> tuple[int, int]:
+    """The first row of a (4, H, W) target with any visible pixel, and the row after its last."""
+    rows = (target[3] > 0).any(dim=1).nonzero().flatten()
+    return int(rows[0]), int(rows[-1]) + 1
