@@ -112,6 +112,26 @@ def band_masks(height: int, width: int, tops: torch.Tensor, bottoms: torch.Tenso
     return inside.unsqueeze(1).expand(-1, 1, height, width).to(torch.float32)
 
 
+def piece_masks(
+    height: int,
+    width: int,
+    body_top: int,
+    body_bottom: int,
+    pieces: list[tuple[float, float]],
+    device: torch.device | str | None = None,
+) -> torch.Tensor:
+    """Masks that remove everything except one band of the body each, for use with damage().
+
+    The body spans the rows from body_top up to body_bottom. Each (start, end) in
+    pieces gives a band as fractions of the body's length, 0 at body_top and 1 at
+    body_bottom: (0, 0.3) keeps the top three tenths.
+    """
+    length = body_bottom - body_top
+    tops = torch.tensor([body_top + round(start * length) for start, _ in pieces], device=device)
+    bottoms = torch.tensor([body_top + round(end * length) for _, end in pieces], device=device)
+    return 1 - band_masks(height, width, tops, bottoms)
+
+
 def random_fragment_masks(
     n: int,
     height: int,

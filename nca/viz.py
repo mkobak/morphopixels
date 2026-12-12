@@ -84,9 +84,10 @@ def plot_strip(
 # ---------------------------------------------------------------- charts
 
 
-def style_chart(ax, title: str, subtitle: str, xlabel: str, ylabel: str) -> None:
-    """Shared look: left-aligned title and subtitle, grey hairline grid and axes, log y."""
-    ax.set_yscale("log")
+def style_chart(ax, title: str, subtitle: str, xlabel: str, ylabel: str, log: bool = True) -> None:
+    """Shared look: left-aligned title and subtitle, grey hairline grid and axes, log y unless log=False."""
+    if log:
+        ax.set_yscale("log")
     ax.set_title(title, loc="left", color=TEXT, fontsize=11, pad=20)
     ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=SECONDARY, fontsize=8, va="bottom")
     ax.set_xlabel(xlabel, color=SECONDARY)
@@ -116,6 +117,57 @@ def plot_training_loss(losses: list[float], lr_drop_at: int, title: str, path: s
                 "training iteration", "loss (MSE on RGBA, log scale)")
     ax.set_xlim(0, len(losses))
     fig.savefig(path, dpi=150, bbox_inches="tight")  # "tight" keeps axis labels inside the image
+    plt.close(fig)
+
+
+def plot_lines(
+    series: dict[str, tuple[np.ndarray, np.ndarray]],
+    title: str,
+    subtitle: str,
+    xlabel: str,
+    ylabel: str,
+    path: str | Path,
+    references: dict[str, tuple[np.ndarray, np.ndarray]] | None = None,
+    legend: bool = False,
+) -> None:
+    """Lines on a linear scale, in the fixed series colour order, each named at its right end.
+
+    series maps a name to (x, y). references are drawn as grey dashed lines, for
+    example a line of perfect agreement. A thin line marks y = 0. Names of lines
+    that end close together are moved apart so that they don't overlap, and lines
+    that end at the same height share one label. With legend, the names go in a
+    legend in the top-left corner instead, for lines that all end in one place.
+    """
+    references = references or {}
+    fig, ax = plt.subplots(figsize=(6.5, 3.6))
+    ax.axhline(0, color=AXIS, linewidth=1)
+    for (x, y), colour, name in zip(series.values(), SERIES_COLOURS, series):
+        ax.plot(x, y, color=colour, linewidth=2, label=name)
+    for (x, y), name in zip(references.values(), references):
+        ax.plot(x, y, color=AXIS, linewidth=1.2, linestyle="--", label=name)
+    style_chart(ax, title, subtitle, xlabel, ylabel, log=False)
+    ax.set_xlim(min(x[0] for x, _ in series.values()), max(x[-1] for x, _ in series.values()))
+    if legend:
+        ax.legend(loc="upper left", frameon=False, fontsize=9, labelcolor=TEXT)
+        fig.savefig(path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        return
+
+    low, high = ax.get_ylim()
+    gap = 0.07 * (high - low)  # the least vertical distance between two names
+    labels = []  # [height, names]: lines ending within 1% of the axis height of each other share a label
+    for value, name in sorted((y[-1], name) for name, (_, y) in (series | references).items()):
+        if labels and value - labels[-1][0] < 0.01 * (high - low):
+            labels[-1][1].append(name)
+        else:
+            labels.append([value, [name]])
+    x_end = max(x[-1] for x, _ in series.values())
+    placed = -np.inf
+    for value, names in labels:
+        placed = max(value, placed + gap)
+        ax.text(x_end, placed, " " + " and ".join(names), va="center", ha="left", color=TEXT, fontsize=9,
+                clip_on=False)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -174,10 +226,15 @@ def plot_state_grid(
     title: str,
     path: str | Path,
     row_labels: list[str] | None = None,
+    panel_size: tuple[float, float] = (1.3, 1.45),
 ) -> None:
-    """Several grids of a batch side by side, each with its own small title, optionally a label per row."""
+    """Several grids of a batch side by side, each with its own small title, optionally a label per row.
+
+    panel_size is the width and height of each panel in inches.
+    """
     nrows = -(-len(x) // ncols)  # ceiling division
-    fig, axes = plt.subplots(nrows, ncols, figsize=(1.3 * ncols, 1.45 * nrows + 0.4), squeeze=False)
+    width, height = panel_size
+    fig, axes = plt.subplots(nrows, ncols, figsize=(width * ncols, height * nrows + 0.4), squeeze=False)
     for i, ax in enumerate(axes.flat):
         ax.set_xticks([])
         ax.set_yticks([])
@@ -243,5 +300,52 @@ def plot_piece_grid(
     bar.outline.set_visible(False)
     fig.suptitle(title, x=0.02, ha="left", fontsize=11, color=TEXT)
     fig.text(0.02, 0.905, subtitle, ha="left", fontsize=8, color=SECONDARY)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+# Diverging: blue below zero, a neutral grey at zero, red above.
+DIVERGING = ["#1757ac", "#519ced", "#b6d5f8", "#efefef", "#f7b6b6", "#ec4647", "#a82a2b"]
+
+
+def plot_channel_maps(
+    states: dict[str, torch.Tensor],
+    orders: dict[str, list[int]],
+    labels: dict[str, list[str]],
+    title: str,
+    subtitle: str,
+    path: str | Path,
+) -> None:
+    """One row per state: the grid as a picture, then a map of each hidden channel.
+
+    states maps a row's name to a (1, channels, H, W) state. orders gives the
+    hidden channels to show, counted from 0 after the RGBA channels, and labels a
+    line of text for each. Each map runs from blue (below zero) through grey to
+    red (above zero), on its own symmetric scale; dead cells are left white.
+    """
+    from matplotlib.colors import LinearSegmentedColormap
+
+    cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING).with_extremes(bad="white")
+    ncols = 1 + max(len(order) for order in orders.values())
+    height = 1.75 * len(states) + 0.6
+    fig, axes = plt.subplots(len(states), ncols, figsize=(0.85 * ncols, height), squeeze=False)
+    for row, (name, x) in zip(axes, states.items()):
+        alive = x[0, ALPHA] > 0.1
+        row[0].imshow(to_image(x))
+        row[0].set_ylabel(name, fontsize=8, color=TEXT)
+        row[0].set_title("worm", fontsize=7, color=SECONDARY)
+        for ax, k, text in zip(row[1:], orders[name], labels[name]):
+            values = x[0, ALPHA + 1 + k].masked_fill(~alive, float("nan")).numpy()
+            limit = np.nanmax(np.abs(values)) or 1.0
+            ax.imshow(values, cmap=cmap, vmin=-limit, vmax=limit)
+            ax.set_title(f"hidden {k + 1}\n{text}", fontsize=7, color=SECONDARY)
+        for ax in row:
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for spine in ax.spines.values():
+                spine.set_color(AXIS)
+    fig.text(0.01, 1 - 0.08 / height, title, ha="left", va="top", fontsize=11, color=TEXT)
+    fig.text(0.01, 1 - 0.34 / height, subtitle, ha="left", va="top", fontsize=7.5, color=SECONDARY)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.5 / height))
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)

@@ -12,6 +12,7 @@ from nca.ca import (
     band_masks,
     disc_masks,
     make_seed,
+    piece_masks,
     random_disc_masks,
     random_fragment_masks,
     random_update_mask,
@@ -151,3 +152,10 @@ def test_random_fragments_keep_one_piece_of_the_body():
     assert first.min() >= top and last.max() < bottom  # inside the body
     head_ends, tail_ends = (first == top).sum(), (last == bottom - 1).sum()
     assert 70 < head_ends < 140 and 70 < tail_ends < 140  # about a third each
+
+
+def test_piece_masks_keep_bands_of_the_body():
+    # A body from row 10 to row 29: the top half, and everything from a quarter down.
+    kept = 1 - piece_masks(40, 4, 10, 30, [(0.0, 0.5), (0.25, 1.0)])[:, 0, :, 0]
+    assert kept[0].nonzero().flatten().tolist() == list(range(10, 20))
+    assert kept[1].nonzero().flatten().tolist() == list(range(15, 30))

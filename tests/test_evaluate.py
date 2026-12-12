@@ -1,10 +1,11 @@
-"""Evaluation: the loss of each grid, and losses over a run with and without a cut."""
+"""Evaluation: the loss of each grid, losses over a run with and without a cut, running without
+gradients, outlines."""
 
 import numpy as np
 import torch
 
-from nca.ca import disc_masks, make_seed
-from nca.evaluate import losses_over_time, per_sample_loss
+from nca.ca import disc_masks, make_seed, step
+from nca.evaluate import losses_over_time, outline, per_sample_loss, right_shape, run
 from nca.model import CellRule
 
 
@@ -26,3 +27,22 @@ def test_losses_over_time_with_a_cut():
     seed_loss = per_sample_loss(make_seed(16, 16), target).item()
     np.testing.assert_allclose(losses[:4], seed_loss)
     np.testing.assert_allclose(losses[4:], 0.0)  # row 4 is already after the cut
+
+
+def test_run_matches_stepping_by_hand(random_rule):
+    x = torch.rand(2, 16, 8, 8)
+    torch.manual_seed(0)
+    by_hand = step(step(step(x, random_rule), random_rule), random_rule)
+    torch.manual_seed(0)
+    torch.testing.assert_close(run(random_rule, x, 3), by_hand)
+
+
+def test_outline_and_right_shape():
+    x = torch.zeros(3, 16, 12, 12)
+    x[0, 3, 2:9, 4:7] = 1.0  # a solid block: rows 2-8, columns 4-6
+    x[1, 3, 3:10, 4:8] = 1.0  # the same block one row lower and one column wider
+    x[1, 3, 1, 5] = 0.4  # faint cells do not count
+    assert outline(x)[:2].tolist() == [[2, 8, 4, 6], [3, 9, 4, 7]]
+    assert outline(x)[2].tolist() == [12, -1, 12, -1]  # nothing solid
+    target = x[0, :4]
+    assert right_shape(x, target).tolist() == [True, True, False]  # off by one cell still counts
