@@ -137,6 +137,29 @@ def test_pool_training_writes_results_back():
     assert not result.pool.requires_grad  # values only, no autograd history (.detach())
 
 
+def test_shift_tolerance_trains_as_well_as_the_exact_loss():
+    config = replace(TINY, pool_size=16, damage_n=1)
+    exact = train(square_target(), config, device="cpu", log_every=0).losses
+    tolerant = train(square_target(), replace(config, shift_tolerance=2), device="cpu", log_every=0).losses
+    assert all(math.isfinite(loss) for loss in tolerant)
+    assert sum(tolerant[-10:]) < 1.2 * sum(exact[-10:])  # a short run with a pool learns slowly either way
+
+
+def test_training_with_more_weight_on_empty_cells_learns():
+    result = train(square_target(), replace(TINY, empty_weight=10), device="cpu", log_every=0)
+    assert all(math.isfinite(loss) for loss in result.losses)
+    assert sum(result.losses[-10:]) / 10 < 0.5 * result.losses[0]
+
+
+def test_training_can_continue_from_a_rule():
+    first = train(square_target(), TINY, device="cpu", log_every=0)
+    before = [p.clone() for p in first.rule.parameters()]
+    more = train(square_target(), replace(TINY, iterations=10), device="cpu", log_every=0, rule=first.rule)
+    fresh = train(square_target(), replace(TINY, iterations=10), device="cpu", log_every=0)
+    assert more.losses[0] < 0.5 * fresh.losses[0]  # it starts from what the first run learned
+    assert all(torch.equal(a, b) for a, b in zip(before, first.rule.parameters()))  # the first rule is untouched
+
+
 def test_same_seed_same_run():
     # With a pool, damage, fragments and slices, so that every source of randomness is covered.
     config = replace(TINY, iterations=10, pool_size=16, damage_n=1, fragment_n=1, slice_n=1)

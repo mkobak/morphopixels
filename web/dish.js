@@ -36,7 +36,8 @@ export function arrange(n, { slot, minSize }) {
 
 export class Dish {
   // shape: { slot: {height, width}, body: {top, left, height, width} of a grown body inside
-  // its slot, minSize: the smallest grid, maxBodies, minCells: the smallest piece that is kept }
+  // its slot, seed: {row, col} inside the slot, where the seed has to be for the body to grow
+  // there, minSize: the smallest grid, maxBodies, minCells: the smallest piece that is kept }
   constructor(shape) {
     this.shape = shape;
     this.reset();
@@ -44,10 +45,10 @@ export class Dish {
 
   // One body, as a seed: a single cell with alpha and every hidden channel at 1.
   reset() {
-    const { slot } = this.shape;
+    const { seed: at } = this.shape;
     const { size, spots } = arrange(1, this.shape);
     this.#clearGrid(size, spots);
-    const seed = (spots[0].row + slot.height / 2) * size + spots[0].col + slot.width / 2;
+    const seed = (spots[0].row + at.row) * size + spots[0].col + at.col;
     for (let c = ALPHA; c < CHANNELS; c++) this.state[c * size * size + seed] = 1;
   }
 

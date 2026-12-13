@@ -128,15 +128,15 @@ def plot_lines(
     ylabel: str,
     path: str | Path,
     references: dict[str, tuple[np.ndarray, np.ndarray]] | None = None,
-    legend: bool = False,
+    legend: str | None = None,
 ) -> None:
     """Lines on a linear scale, in the fixed series colour order, each named at its right end.
 
     series maps a name to (x, y). references are drawn as grey dashed lines, for
     example a line of perfect agreement. A thin line marks y = 0. Names of lines
     that end close together are moved apart so that they don't overlap, and lines
-    that end at the same height share one label. With legend, the names go in a
-    legend in the top-left corner instead, for lines that all end in one place.
+    that end at the same height share one label. With legend, a corner such as
+    "upper left", the names go in a legend there instead, for lines that all end in one place.
     """
     references = references or {}
     fig, ax = plt.subplots(figsize=(6.5, 3.6))
@@ -148,7 +148,7 @@ def plot_lines(
     style_chart(ax, title, subtitle, xlabel, ylabel, log=False)
     ax.set_xlim(min(x[0] for x, _ in series.values()), max(x[-1] for x, _ in series.values()))
     if legend:
-        ax.legend(loc="upper left", frameon=False, fontsize=9, labelcolor=TEXT)
+        ax.legend(loc=legend, frameon=False, fontsize=9, labelcolor=TEXT)
         fig.savefig(path, dpi=150, bbox_inches="tight")
         plt.close(fig)
         return
@@ -300,6 +300,46 @@ def plot_piece_grid(
     bar.outline.set_visible(False)
     fig.suptitle(title, x=0.02, ha="left", fontsize=11, color=TEXT)
     fig.text(0.02, 0.905, subtitle, ha="left", fontsize=8, color=SECONDARY)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_maps(
+    maps: dict[str, np.ndarray],
+    outline: np.ndarray,
+    title: str,
+    subtitle: str,
+    colour_label: str,
+    path: str | Path,
+    margin: int = 4,
+) -> None:
+    """One panel per (H, W) map, side by side on one colour scale from white (zero) to dark blue.
+
+    outline is a bool (H, W) mask, drawn on every panel as a grey line around its True cells. Every
+    panel shows the same window: the outline's bounding box and `margin` cells around it.
+    """
+    from matplotlib.colors import LinearSegmentedColormap
+
+    cmap = LinearSegmentedColormap.from_list("sequential", ["#ffffff", *SEQUENTIAL])
+    rows, cols = np.nonzero(outline)
+    window = (slice(max(rows.min() - margin, 0), rows.max() + margin + 1),
+              slice(max(cols.min() - margin, 0), cols.max() + margin + 1))
+    top = max(float(m.max()) for m in maps.values()) or 1.0
+    fig, axes = plt.subplots(1, len(maps), figsize=(2.6 * len(maps) + 1.0, 4.4), squeeze=False)
+    for ax, (name, values) in zip(axes[0], maps.items()):
+        image = ax.imshow(values[window], cmap=cmap, vmin=0, vmax=top, interpolation="nearest")
+        ax.contour(outline[window].astype(float), levels=[0.5], colors=SECONDARY, linewidths=0.8)
+        ax.set_title(name, fontsize=9, color=TEXT)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_color(AXIS)
+    bar = fig.colorbar(image, ax=axes[0].tolist(), shrink=0.7, pad=0.03)
+    bar.set_label(colour_label, color=SECONDARY, fontsize=8)
+    bar.ax.tick_params(colors=SECONDARY, labelsize=7)
+    bar.outline.set_visible(False)
+    fig.suptitle(title, x=0.02, ha="left", fontsize=11, color=TEXT)
+    fig.text(0.02, 0.9, subtitle, ha="left", fontsize=8, color=SECONDARY)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 

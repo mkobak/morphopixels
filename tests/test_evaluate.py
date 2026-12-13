@@ -1,11 +1,11 @@
-"""Evaluation: the loss of each grid, losses over a run with and without a cut, running without
-gradients, outlines."""
+"""Evaluation: the loss of each grid, with and without a shift tolerance or extra weight on empty cells,
+losses over a run with and without a cut, running without gradients, outlines."""
 
 import numpy as np
 import torch
 
 from nca.ca import disc_masks, make_seed, step
-from nca.evaluate import losses_over_time, outline, per_sample_loss, right_shape, run
+from nca.evaluate import losses_over_time, outline, per_sample_loss, right_shape, run, shifted_loss
 from nca.model import CellRule
 
 
@@ -15,6 +15,29 @@ def test_per_sample_loss():
     x[2, 0] = 1.0  # only the red channel off by 1
     x[:, 4:] = 5.0  # hidden channels do not count
     torch.testing.assert_close(per_sample_loss(x, torch.zeros(4, 4, 4)), torch.tensor([0.0, 1.0, 0.25]))
+
+
+def test_empty_cells_can_count_more():
+    target = torch.zeros(4, 1, 2)
+    target[:, 0, 0] = 1.0  # an opaque white cell next to an empty one
+    x = torch.zeros(1, 16, 1, 2)
+    x[0, :4, 0, 0] = torch.tensor([1.0, 0.0, 1.0, 1.0])  # the white cell, with its green off by 1
+    x[0, 0, 0, 1] = 1.0  # the empty cell, with its red off by 1
+    torch.testing.assert_close(per_sample_loss(x, target), torch.tensor([2 / 8]))
+    torch.testing.assert_close(per_sample_loss(x, target, empty_weight=3), torch.tensor([(1 + 3) / 8]))
+    torch.testing.assert_close(shifted_loss(x, target, 0, empty_weight=3), per_sample_loss(x, target, empty_weight=3))
+
+
+def test_shifted_loss_forgives_a_body_a_few_cells_away():
+    target = torch.zeros(4, 16, 16)
+    target[:, 6:10, 5:9] = 1.0
+    x = torch.zeros(2, 16, 16, 16)
+    x[0, :4] = target.roll((2, -1), dims=(-2, -1))  # moved 2 down and 1 left
+    x[1, :4] = target.roll((3, 0), dims=(-2, -1))  # moved 3 down
+    torch.testing.assert_close(shifted_loss(x, target, 0), per_sample_loss(x, target))
+    loss = shifted_loss(x, target, 2)
+    assert loss[0] == 0  # within reach
+    assert 0 < loss[1] < per_sample_loss(x, target)[1]  # out of reach, but the closest fit counts
 
 
 def test_losses_over_time_with_a_cut():

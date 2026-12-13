@@ -7,9 +7,12 @@ damage, the best grids of each pool batch lose a random disc of cells, so the
 rule also learns to regrow missing parts. With fragments, some grids keep only a
 piece of the body cut straight across, so the rule also learns to rebuild the
 whole body from a piece. With slices, some grids keep one side of a straight cut
-at any angle.
+at any angle. With a shift tolerance, the loss forgives a body that grew a few
+cells away from the target's place. With an empty weight above 1, stray cells
+where the target is empty cost more than errors on the body.
 """
 
+import copy
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -19,7 +22,7 @@ from torch import nn
 
 from nca.ca import ALPHA, damage, make_seed, random_disc_masks, random_fragment_masks, random_slice_masks, step
 from nca.device import get_device
-from nca.evaluate import per_sample_loss
+from nca.evaluate import shifted_loss
 from nca.model import CellRule
 from nca.targets import body_rows
 
@@ -37,6 +40,8 @@ class TrainConfig:
     damage_n: int = 0  # with a pool: how many grids per batch lose a random disc
     fragment_n: int = 0  # with a pool: how many grids per batch keep only a fragment of the body
     slice_n: int = 0  # with a pool: how many grids per batch keep one side of a straight cut at any angle
+    shift_tolerance: int = 0  # the loss compares each grid with the target moved by up to this many cells
+    empty_weight: float = 1.0  # the errors of cells that are empty in the target count this many times
     seed: int = 0  # random seed, for reproducible runs
 
 
@@ -66,6 +71,8 @@ def sample_from_pool(
     damage_n: int = 0,
     fragment_n: int = 0,
     slice_n: int = 0,
+    shift_tolerance: int = 0,
+    empty_weight: float = 1.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Draw a batch from the pool, worst first, and replace the worst with a fresh seed.
 
@@ -74,13 +81,14 @@ def sample_from_pool(
     only a fragment of the body: a band of rows, as if cut straight across, which
     suits a target whose body runs from the top of the grid to the bottom. With
     slice_n, the slice_n grids before those keep one side of a cut at any angle.
+    The grids are ranked by the loss with the given shift tolerance and empty weight.
 
     Returns the pool indices and the batch. The batch is a copy (indexing with a
     tensor of indices copies), so changing it does not change the pool.
     """
     idx = torch.randperm(len(pool))[:batch_size].to(pool.device)  # random, without replacement
     x = pool[idx]
-    order = per_sample_loss(x, target).argsort(descending=True)  # worst first
+    order = shifted_loss(x, target, shift_tolerance, empty_weight).argsort(descending=True)  # worst first
     idx, x = idx[order], x[order]
     x[0] = seed[0]  # keeps the rule practising growth from the seed
     if damage_n:
@@ -105,9 +113,11 @@ def train(
     checkpoint_path: str | Path | None = None,
     checkpoint_every: int = 1000,
     log_every: int = 100,
+    rule: CellRule | None = None,
 ) -> TrainResult:
     """Train a CellRule to grow `target` (shape (4, H, W), RGBA) from a single seed cell.
 
+    With rule, training continues from a copy of its weights instead of a fresh rule.
     With checkpoint_path, the rule is saved every checkpoint_every iterations and at the end.
     """
     config = config or TrainConfig()
@@ -119,7 +129,7 @@ def train(
     device = get_device(device)
     torch.manual_seed(config.seed)
 
-    rule = CellRule().to(device)
+    rule = CellRule().to(device) if rule is None else copy.deepcopy(rule).to(device)
     optimizer = torch.optim.Adam(rule.parameters(), lr=config.lr)
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=[config.lr_drop_at], gamma=0.1)
 
@@ -134,13 +144,22 @@ def train(
             x = seed.repeat(config.batch_size, 1, 1, 1)
         else:
             idx, x = sample_from_pool(
-                pool, config.batch_size, target, seed, config.damage_n, config.fragment_n, config.slice_n
+                pool,
+                config.batch_size,
+                target,
+                seed,
+                config.damage_n,
+                config.fragment_n,
+                config.slice_n,
+                config.shift_tolerance,
+                config.empty_weight,
             )
 
         n_steps = int(torch.randint(config.min_steps, config.max_steps + 1, ()))
         for _ in range(n_steps):
             x = step(x, rule, fire_rate=config.fire_rate)
-        loss = per_sample_loss(x, target).mean()  # RGBA only; the hidden channels are unconstrained
+        # RGBA only; hidden channels are free
+        loss = shifted_loss(x, target, config.shift_tolerance, config.empty_weight).mean()
 
         optimizer.zero_grad()
         loss.backward()  # backpropagation through time, across all n_steps

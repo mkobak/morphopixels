@@ -15,28 +15,28 @@ const SLIDE_TIME = 700; // ms for the pieces to slide apart after a cut
 const ERASER_RADIUS = 4; // cells
 const HIDDEN = CHANNELS - ALPHA - 1;
 
-// slot, body, minSize, maxBodies, minCells: see Dish. restAfter: steps without a cut after which
-// the cells stop. Every piece is whole by then, and this worm slowly drifts if it runs for longer.
+// slot, body, seed, minSize, maxBodies, minCells: see Dish. Each seed is where the training seed
+// sits relative to the solid part of the trained body.
 const SHAPES = {
   planarian: {
     name: "flatworm",
     invitation: "Cut the flatworm and each piece grows back into a whole one.",
-    slot: { height: 46, width: 18 },
-    body: { top: 3, left: 3, height: 40, width: 12 },
+    slot: { height: 46, width: 25 },
+    body: { top: 3, left: 3, height: 40, width: 19 },
+    seed: { row: 23, col: 13 },
     minSize: 60,
-    maxBodies: 24,
-    minCells: 40, // about 12% of a worm: smaller pieces often fail to regrow
-    restAfter: 600,
+    maxBodies: 18, // more would make the grid, and every step, larger
+    minCells: 50, // about 12% of a worm: smaller pieces often fail to regrow
   },
   lizard: {
     name: "lizard",
     invitation: "Cut the lizard and see which pieces grow back.",
     slot: { height: 44, width: 38 },
     body: { top: 3, left: 5, height: 38, width: 30 },
+    seed: { row: 22, col: 19 },
     minSize: 60,
     maxBodies: 9,
     minCells: 60,
-    restAfter: Infinity,
   },
 };
 
@@ -66,7 +66,6 @@ let stroke = null; // the drag in progress: { tool, from, to }
 let hover = null; // pointer position over a panel
 let everCut = false;
 let stepCount = 0;
-let sinceCut = 0; // steps since the last cut
 let stepTimes = []; // when recent steps finished, for the steps-per-second display
 let stepsOwed = 0; // steps due at the chosen speed but not yet run
 let lastFrame = performance.now();
@@ -99,7 +98,6 @@ async function advance() {
   dish.state = output.next_state.data;
   dish.contain();
   stepCount++;
-  sinceCut++;
   stepTimes.push(performance.now());
 }
 
@@ -109,7 +107,6 @@ function applyCommands() {
 
 function slice(from, to) {
   const moves = dish.slice(from, to);
-  sinceCut = 0;
   if (!moves) return;
   everCut = true;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -138,8 +135,7 @@ async function loop() {
   requestAnimationFrame(loop);
 }
 
-const resting = () => sinceCut >= dish.shape.restAfter;
-const active = () => running && !slide && !resting();
+const active = () => running && !slide;
 
 // ---- Drawing ----
 
@@ -238,7 +234,7 @@ function showStatus() {
   const { name, maxBodies } = dish.shape;
   const full = dish.slots.length === maxBodies ? " (the dish is full)" : "";
   const count = `${bodies} ${name}${bodies === 1 ? "" : "s"}${full}`;
-  const pace = !running ? "paused" : resting() ? "resting until the next cut" : `${stepTimes.length} steps/s`;
+  const pace = running ? `${stepTimes.length} steps/s` : "paused";
   const text = `${count} · step ${stepCount} · ${pace}`;
   if (status.textContent !== text) status.textContent = text;
 }
@@ -250,7 +246,6 @@ function reset(shape) {
   slide = null;
   stroke = null;
   stepCount = 0;
-  sinceCut = 0;
 }
 
 async function choose() {
@@ -288,7 +283,6 @@ function eraseBetween(from, to) {
     for (let i = 1; i <= n; i++) {
       dish.erase(from.x + (i / n) * (to.x - from.x), from.y + (i / n) * (to.y - from.y), ERASER_RADIUS);
     }
-    sinceCut = 0;
   });
 }
 

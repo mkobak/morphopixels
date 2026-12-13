@@ -4,8 +4,8 @@ The rules of 05_fragments.py trained on pieces cut straight across. A piece cut
 off lengthwise is a long thin sliver, which they never saw. This script trains
 one more rule that also practises on straight cuts at any angle, and compares it
 with the rule trained on one fragment per batch. It trains for about 25 minutes
-on an M5 Pro GPU and saves checkpoints/worm_slices.pt, the rule in the browser
-demo. Needs checkpoints/worm_one_fragment.pt. Figure in experiments/figures/:
+on an M5 Pro GPU and saves checkpoints/worm_slices.pt. Needs
+checkpoints/worm_one_fragment.pt. Figure in experiments/figures/:
   07_slices.png   how often a piece regrows a whole worm, by its size, for both rules
 
 Run from the repo root:

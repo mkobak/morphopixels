@@ -1,11 +1,11 @@
-"""Loading target images: size, position, premultiplied colours, where the body is."""
+"""Loading target images: size, position, premultiplied colours, crisp edges, where the body is."""
 
 from pathlib import Path
 
 import torch
 from PIL import Image
 
-from nca.targets import body_rows, load_target
+from nca.targets import body_rows, crisp, load_target
 
 LIZARD = Path(__file__).parents[1] / "data" / "lizard.png"
 
@@ -31,6 +31,16 @@ def test_colours_are_premultiplied(tmp_path):
     alpha = 128 / 255
     expected = torch.tensor([200 / 255 * alpha, 100 / 255 * alpha, 0.0, alpha])
     torch.testing.assert_close(target[:, 4, 4], expected)
+
+
+def test_crisp_target_has_no_soft_edge():
+    target = torch.zeros(4, 1, 4)
+    target[3] = torch.tensor([1.0, 0.6, 0.4, 0.0])  # alpha of four cells
+    target[0] = 0.5 * target[3]  # premultiplied red at half strength
+    sharp = crisp(target)
+    torch.testing.assert_close(sharp[3, 0], torch.tensor([1.0, 1.0, 0.0, 0.0]))
+    torch.testing.assert_close(sharp[0, 0], torch.tensor([0.5, 0.5, 0.0, 0.0]))  # the colour at full strength
+    assert sharp[1:3].abs().sum() == 0
 
 
 def test_lizard_target():

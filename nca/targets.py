@@ -6,6 +6,8 @@ import numpy as np
 import torch
 from PIL import Image
 
+from nca.ca import ALPHA
+
 TARGET_SIZE = 40  # targets are scaled to fit 40x40 cells, as in the paper,
 GRID_SIZE = 72  # and centred in a 72x72 grid with a 16-cell margin
 
@@ -28,6 +30,21 @@ def load_target(path: str | Path, size: int = TARGET_SIZE, grid: int = GRID_SIZE
     target = torch.zeros(4, grid, grid)
     target[:, top : top + h, left : left + w] = rgba
     return target
+
+
+def crisp(target: torch.Tensor, threshold: float = 0.5) -> torch.Tensor:
+    """A copy of a (4, H, W) target without its soft edge.
+
+    Cells with alpha of at least `threshold` become fully opaque, in their own
+    colour; every other cell becomes empty.
+    """
+    alpha = target[ALPHA]
+    keep = alpha >= threshold
+    out = torch.zeros_like(target)
+    # Colours are premultiplied by alpha; dividing by it gives the colour at full strength.
+    out[:ALPHA] = torch.where(keep, target[:ALPHA] / alpha.clamp(min=threshold), 0.0).clamp(0, 1)
+    out[ALPHA] = keep.to(target.dtype)
+    return out
 
 
 def body_rows(target: torch.Tensor) -> tuple[int, int]:

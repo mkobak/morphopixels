@@ -1,4 +1,5 @@
-"""Pictures and charts: states as images and GIFs, state grids, piece heatmaps, line charts and hidden-channel maps."""
+"""Pictures and charts: states as images and GIFs, state grids, piece heatmaps, line charts, maps side by side
+and hidden-channel maps."""
 
 import numpy as np
 import torch
@@ -11,6 +12,7 @@ from nca.viz import (
     SEQUENTIAL,
     plot_channel_maps,
     plot_lines,
+    plot_maps,
     plot_piece_grid,
     plot_state_grid,
     save_gif,
@@ -84,7 +86,9 @@ def test_lines_use_the_series_colours_in_order(tmp_path):
 def test_reference_lines_are_grey_not_the_next_series_colour(tmp_path):
     x = np.arange(10)
     path = tmp_path / "lines.png"
-    plot_lines({"a": (x, x * 0.5)}, "title", "subtitle", "x", "y", path, references={"same": (x, x * 1.0)}, legend=True)
+    plot_lines(
+        {"a": (x, x * 0.5)}, "title", "subtitle", "x", "y", path, references={"same": (x, x * 1.0)}, legend="upper left"
+    )
     assert has_colour(path, SERIES_COLOURS[0])
     assert not has_colour(path, SERIES_COLOURS[1])
 
@@ -99,3 +103,14 @@ def test_channel_maps_show_the_sign_of_each_value(tmp_path):
     plot_channel_maps({"a": x}, {"a": [0]}, {"a": ["label"]}, "title", "subtitle", path)
     assert has_colour(path, DIVERGING[-1])  # the darkest red: the largest value on the map's scale
     assert has_colour(path, DIVERGING[0])  # the darkest blue: the smallest
+
+
+def test_maps_share_one_scale_from_white(tmp_path):
+    path = tmp_path / "maps.png"
+    outline = np.zeros((12, 12), dtype=bool)
+    outline[4:8, 4:8] = True
+    busy = np.zeros((12, 12))
+    busy[3, 3] = 5.0  # the largest value of all maps gets the darkest colour
+    plot_maps({"quiet": np.zeros((12, 12)), "busy": busy}, outline, "", "", "", path)
+    assert has_colour(path, "#ffffff")
+    assert has_colour(path, SEQUENTIAL[-1])

@@ -209,7 +209,7 @@ def main() -> None:
         "true position along the body (0 = head tip, 1 = tail tip)", "position read (median per row)",
         FIGURES / "06_position_readout.png",
         references={"perfect readout": (np.array([0.0, 1.0]), np.array([0.0, 1.0]))},
-        legend=True,
+        legend="upper left",
     )
 
     # The hidden channels of one grown worm, ordered by how strongly they follow position along the body.

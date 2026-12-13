@@ -23,11 +23,11 @@ uv run pytest    # run the tests
 
 [web/](web/) is a static page that runs the trained rules in the browser with [ONNX Runtime Web](https://onnxruntime.ai/):
 
-- **Knife:** drag a line across a worm. The pieces slide apart and each regrows into a whole worm. One stroke can cut several worms, and the dish holds 24.
+- **Knife:** drag a line across a worm. The pieces slide apart and each regrows into a whole worm. One stroke can cut several worms, and the dish holds 18.
 - **Memory:** a second panel shows the 12 hidden channels of every cell as one colour, so you can watch a piece rebuild its map of the body. The three directions in which the hidden channels vary the most are shown as red, green and blue.
 - **Lizard:** the target of the paper, with three rules to compare: growing, persisting and regenerating.
 
-The worm's rule practised on cuts at any angle ([experiments/07_slices.py](experiments/07_slices.py)): pieces holding 15% of the worm regrow 99% of the time, against 59% for a rule that only saw cuts straight across. Every worm grows in a walled box, so it can't run into the next one. Worms drift slowly over long runs, so the cells rest 600 steps after the last cut.
+The worm is the curved planarian of [experiments/08_curved.py](experiments/08_curved.py), with the extra training of [experiments/10_more_training.py](experiments/10_more_training.py). Its rule practised on discs cut out, on pieces cut straight across and on cuts at any angle, and it keeps its worm in place, in shape and free of stray cells over long runs. Every worm grows in a walled box, so it can't run into the next one.
 
 Every push to `main` that changes `web/` publishes the page to [GitHub Pages](https://mkobak.github.io/morphopixels/) through [.github/workflows/pages.yml](.github/workflows/pages.yml). To run it locally:
 
@@ -38,9 +38,110 @@ python3 -m http.server --directory web    # then open http://localhost:8000
 The models in `web/models/` are single CA steps exported from the training checkpoints, each with a small JSON file that turns its hidden channels into colours:
 
 ```bash
-uv run python -m nca.export checkpoints/worm_slices.pt web/models/planarian.onnx
+uv run python -m nca.export checkpoints/worm_less_damage.pt web/models/planarian.onnx
 uv run python -m nca.export checkpoints/regenerating.pt web/models/regenerating.onnx
 ```
+
+## Results
+
+Each experiment is a script in [experiments/](experiments/) that trains its rules, or loads them, and saves its figures in [experiments/figures/](experiments/figures/). The numbers below come from those runs. Every rule was trained once, with one random seed.
+
+### Growing, persisting and regenerating the lizard
+
+The three training setups of the paper ([02](experiments/02_growing.py), [03](experiments/03_persisting.py), [04](experiments/04_regenerating.py)). A rule trained only to grow the lizard in 64 to 96 steps was never told to stop, so the lizard falls apart soon after: by step 1,100 nothing is left of any of 16 lizards. A rule trained from a pool of its own earlier results keeps the lizard unchanged for 2,000 steps.
+
+![Loss against the target over 2,000 steps, for the growing and the persisting rule](experiments/figures/03_growing_vs_persisting.png)
+
+Training on lizards with discs cut out makes repair faster and more reliable. After the same 16 random cuts, removing 14% to 71% of the lizard, the regenerating rule got back to within twice its loss before the cut for all 16 lizards, in a median of 105 steps. The persisting rule did so for 9 of 16, in a median of 201 steps.
+
+![Loss before and after a random cut, for the persisting and the regenerating rule](experiments/figures/04_repair.png)
+
+### A flatworm cut into pieces
+
+Planarian flatworms regrow a whole animal from a small piece of their body. [05](experiments/05_fragments.py) trains rules on a planarian drawn in code, then cuts grown worms straight across into pieces and lets each piece regrow for 1,000 steps. A rule trained only on discs cut out regrew the right outline from 86% of the pieces, but from only 25% of head pieces. A rule that also practised on fragments regrew 98% of all pieces, 88% of head pieces and every tail and trunk piece.
+
+![A worm grows, is cut into head, trunk and tail, and each piece regrows](experiments/figures/05_fragments.gif)
+
+![Which pieces regrow a worm of the right size in the right place, by where the piece starts and ends](experiments/figures/05_fragments_pieces.png)
+
+The fragments had a side effect: worms of the rules that trained on them creep slowly up the grid, by 2.5 rows over 6,000 steps with one fragment per batch and 4.3 rows with two. Worms of the rules trained only on discs don't move.
+
+### What the hidden channels remember
+
+A cell never sees where it is on the grid, only its own 16 numbers and its neighbours'. Whatever the worm knows about its own shape has to be in the 12 hidden channels. [06](experiments/06_hidden_channels.py) reads each cell's position along the body from its hidden channels by finding the most similar cells in other worms. The hidden channels give the position to within a median of 0.2 rows of a 40-row body (R² 0.95 to 0.99, depending on the rule). The colour alone gives it to within about 3 rows (R² 0.64 to 0.73). No single channel stands for position: the strongest correlates with it at r = 0.65.
+
+![Position along the body read from a cell's hidden channels, and from its colour](experiments/figures/06_position_readout.png)
+
+Changing the memory changes what grows, even though the visible worm stays the same. With the head's hidden values copied into the tail half and the trunk cut out right away, 13 of 16 trunks of the fragment-trained rule regrew two heads instead of one, 8 of them as two separate worms. Both heads point up: the rule always grows heads at the top. Uncut worms with the same edit stayed normal in 12 of 16 cases, and 14 of 16 grew normally when cut 2,000 steps later, so the edit had faded by then. Erasing the hidden channels or flipping them head to tail gave longer worms, often with two or three heads, or, with the fragment-trained rule, killed most uncut worms. This loosely parallels experiments on real planarians, where changing a bioelectric pattern, with the genome left as it is, gives worms that regrow two heads after a cut.
+
+![What grows 2,000 steps after the hidden channels are edited, uncut or from a trunk piece](experiments/figures/06_edits.png)
+
+### Cuts at any angle
+
+The rules of 05 only saw cuts straight across. A piece cut off lengthwise is a long thin sliver. [07](experiments/07_slices.py) trains a rule that also practises on straight cuts at any angle. Pieces holding 15% of the worm regrew a whole worm 99% of the time, against 59% for the rule trained on cuts straight across.
+
+![How often a piece regrows a whole worm, by its size, for both rules](experiments/figures/07_slices.png)
+
+### A curved worm, and a fix for the creep that failed
+
+[08](experiments/08_curved.py) trains two rules on a second planarian, tilted and bent like an S, so that a piece has to rebuild bends in two directions. Both practise on discs, fragments and cuts at any angle, for 12,000 iterations. They differ in their loss. One guess for the creep seen in 05 was that the exact loss causes it: a piece that regrows a cell or two from the target's place is pulled back there in later training, so the rule might learn to move whole worms. One rule's loss therefore forgives a worm that lies up to 3 cells from the target's place; the other's doesn't.
+
+The guess was wrong. With the forgiving loss the worm glides up the grid, head first, 13 cells in 6,000 steps. With the exact loss it moved 0.1 cells. Under the exact loss a worm one cell off target costs something, which seems to be what holds it in place. The forgiving loss also made small pieces regrow less often: a piece holding 5% of the worm regrew a whole worm 54% of the time, against 92% with the exact loss. Why the straight worm of 07 still creeps, 4.2 cells in the same time, remains open: it differs from the curved worm in shape and in how long it trained.
+
+![How far an uncut worm moves over a long run, for both curved rules and the straight worm of 07](experiments/figures/08_curved_drift.png)
+
+![How often a piece regrows a whole worm, by its size, for the same three rules](experiments/figures/08_curved_regrowth.png)
+
+### Ghosts around the worm
+
+The curved worm of 08 keeps a few faint cells around its body, and every so often a small pale patch appears next to its edge, slides along it and fades. [09](experiments/09_ghosts.py) tries to train this away. Two things seem to allow it. The target's edge is soft: shrinking the drawing to 40 cells leaves a rim of 166 partly transparent cells, which holds 55% of a grown worm's loss, and many of those cells sit close to the alpha of 0.1 below which a cell is wiped. Meanwhile a stray cell where the target is empty costs almost nothing: at alpha 0.2 it adds about 1% to a grown worm's loss.
+
+Two rules train like the exact-loss rule of 08, each with one change. One learns a crisp target, where every cell is either fully opaque or empty. The other learns the soft target, with the errors of empty cells counting 10 times. For uncut worms between steps 1,000 and 4,000, with every cell drawn, a flash is a cell at least 3% darker than white that is blank for most of the 300 steps around it; a stray cell is a visible cell more than 2 cells from the body.
+
+| | soft target (08) | crisp target | empty cells count 10× |
+|---|---|---|---|
+| flashing cells per worm and step | 4.4 | 1.7 | 1.3 |
+| stray cells per worm and step | 1.2 | 0.2 | 0.03 |
+| pieces of 5% of the worm that regrow | 91% | 53% | 82% |
+| pieces of 10% of the worm that regrow | 100% | 80% | 99% |
+| cells the worm moves in 6,000 steps | 0.1 | 1.1 | 4.9 |
+
+Both changes cut the flashing. The crisp target costs too much elsewhere: the rule's edges come out no sharper, its eyes fade, and small pieces regrow far less often. Weighting empty cells leaves the space around the worm nearly clean, and pieces regrow almost as well as before, but the worm drifts down, 4.9 cells in 6,000 steps. Each rule trained once, so whether the weighting causes the drift is open.
+
+![Where pale cells flash on around uncut worms, for the three rules](experiments/figures/09_ghosts_where.png)
+
+![How often a piece regrows a whole worm, by its size, for the three rules](experiments/figures/09_ghosts_regrowth.png)
+
+### More training, less damage
+
+The worm of 08 trained for 12,000 iterations, and its loss was still falling at the end. Over long runs its shape also softens: uncut, it is 2.5 times further from the target at step 3,000 than at step 300. One reason may be the damage. In every batch of 8 worms drawn from the pool, the 5 closest to finished were damaged, so a healthy worm was cut almost every time it was drawn and seldom ran for long undamaged.
+
+[10](experiments/10_more_training.py) continues the rule of 08 for 6,000 more iterations at its final learning rate, in three ways: as before; with only 2 of every 8 worms damaged, by a disc and a slice; and with the errors of empty cells counting twice. The shape error is the loss where the target fits best within 8 cells, so that drift doesn't count; flashing and stray cells are counted as in 09.
+
+| | as in 08 | longer | longer, 2 of 8 damaged | longer, empty cells count 2× |
+|---|---|---|---|---|
+| shape error at step 300 (× 10⁻⁴) | 2.0 | 4.1 | 0.55 | 1.1 |
+| shape error at step 6,300 (× 10⁻⁴) | 5.0 | 1.4 | 0.66 | 1.2 |
+| flashing cells per worm and step | 3.6 | 0.44 | 0.02 | 0.17 |
+| stray cells per worm and step | 0.82 | 0.03 | 0.00 | 0.00 |
+| pieces of 5% of the worm that regrow | 95% | 78% | 64% | 83% |
+| pieces of 10% of the worm that regrow | 100% | 100% | 98% | 100% |
+| cells the worm moves in 6,000 steps | 0.1 | 0.6 | 0.0 | 0.0 |
+
+More training alone clears most of the flashing and keeps the shape over long runs, though its worms take longer to settle. Damaging fewer worms does much more: over long runs the worm stays nearly 8 times closer to the target than before, doesn't move, and the pale cells are practically gone. The price is the smallest pieces: a twentieth of the worm regrows 64% of the time, against 95%. Pieces of a tenth or more still regrow nearly always, and the demo drops pieces under 50 cells, an eighth of this worm, so it now uses this rule. Counting empty cells twice lands in between, without the drift that a weight of 10 brought in 09.
+
+![How far uncut worms are from the target over a long run, for the rule of 08 and the three continued rules](experiments/figures/10_more_training_shape.png)
+
+![Where pale cells flash on around uncut worms, for the same four rules](experiments/figures/10_more_training_ghosts.png)
+
+![How often a piece regrows a whole worm, by its size, for the same four rules](experiments/figures/10_more_training_regrowth.png)
+
+## Limitations
+
+- **One shape per rule, at one size and one orientation.** The perception filters are tied to the grid's axes, so a rule knows which way is up and grows its shape the same way round every time.
+- **One training run per rule.** Differences of a few percentage points between rules may be noise from the random seed.
+- **Thresholds are our choice.** Whether a piece "regrew" depends on a loss threshold or on an outline matching to within a cell, and stricter or looser thresholds give other percentages.
+- **Small grids.** Targets fit in 40 × 40 cells on a 72 × 72 grid, as in the paper.
 
 ## Credits
 

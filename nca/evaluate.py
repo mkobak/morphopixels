@@ -8,13 +8,32 @@ from torch import nn
 from nca.ca import ALPHA, damage, make_seed, step
 
 
-def per_sample_loss(x: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+def per_sample_loss(x: torch.Tensor, target: torch.Tensor, empty_weight: float = 1.0) -> torch.Tensor:
     """Mean squared error of each grid's RGBA channels against the target, shape (batch,).
 
     x is (batch, channels, H, W) and target (4, H, W); broadcasting compares
-    every grid in the batch with the same target.
+    every grid in the batch with the same target. The errors of cells that are
+    empty in the target (alpha 0) count empty_weight times.
     """
-    return ((x[:, :4] - target) ** 2).mean(dim=(1, 2, 3))
+    error = (x[:, :4] - target) ** 2
+    if empty_weight != 1:
+        error = error * torch.where(target[ALPHA] == 0, empty_weight, 1.0)
+    return error.mean(dim=(1, 2, 3))
+
+
+def shifted_loss(x: torch.Tensor, target: torch.Tensor, shift: int, empty_weight: float = 1.0) -> torch.Tensor:
+    """per_sample_loss against the target moved by up to `shift` cells along each axis, whichever
+    position fits each grid best. Shape (batch,).
+
+    A body that grew whole but a few cells from the target's place then costs nothing. The target
+    needs at least `shift` empty cells on every side, so that moving it never wraps the body
+    around an edge of the grid.
+    """
+    moves = range(-shift, shift + 1)
+    losses = [
+        per_sample_loss(x, target.roll((dy, dx), dims=(-2, -1)), empty_weight) for dy in moves for dx in moves
+    ]
+    return torch.stack(losses).min(dim=0).values
 
 
 def losses_over_time(
