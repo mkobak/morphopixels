@@ -1,4 +1,4 @@
-"""The CA mechanics: the seed, alive masking, the random update, steps, rollouts, disc and fragment masks."""
+"""The CA mechanics: the seed, alive masking, the random update, steps, rollouts, disc, fragment and slice masks."""
 
 import copy
 import math
@@ -15,6 +15,7 @@ from nca.ca import (
     piece_masks,
     random_disc_masks,
     random_fragment_masks,
+    random_slice_masks,
     random_update_mask,
     rollout,
     step,
@@ -159,3 +160,23 @@ def test_piece_masks_keep_bands_of_the_body():
     kept = 1 - piece_masks(40, 4, 10, 30, [(0.0, 0.5), (0.25, 1.0)])[:, 0, :, 0]
     assert kept[0].nonzero().flatten().tolist() == list(range(10, 20))
     assert kept[1].nonzero().flatten().tolist() == list(range(15, 30))
+
+
+def test_random_slices_keep_one_side_of_a_straight_cut():
+    body = torch.zeros(40, 40)
+    body[5:35, 12:28] = 1.0
+    torch.manual_seed(0)
+    removed = random_slice_masks(200, body)
+    assert removed.shape == (200, 1, 40, 40)
+    kept = 1 - removed[:, 0]
+    shares = (kept * body).sum(dim=(1, 2)) / body.sum()
+    assert shares.min() > 0.08 and shares.max() < 0.63  # 10% to 60% of the body, to within a row of cells
+    # Straight: the middle of the kept cells is kept and the middle of the removed ones is removed.
+    rows, cols = torch.meshgrid(torch.arange(40.0), torch.arange(40.0), indexing="ij")
+    for side, expected in [(kept, 1.0), (1 - kept, 0.0)]:
+        for grid, one_side in zip(kept, side):
+            row, col = (one_side * rows).sum() / one_side.sum(), (one_side * cols).sum() / one_side.sum()
+            assert grid[int(row.round()), int(col.round())] == expected
+    # At any angle: each side of the body is the one that stays about equally often.
+    centre = (kept * body * rows).sum(dim=(1, 2)) / (kept * body).sum(dim=(1, 2))
+    assert 60 < (centre < 19.5).sum() < 140

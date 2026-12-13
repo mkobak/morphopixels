@@ -155,3 +155,26 @@ def random_fragment_masks(
     kind = torch.randint(3, (n,))  # 0: head end, 1: tail end, 2: from the middle
     tops = torch.where(kind == 0, body_top, torch.where(kind == 1, body_bottom - lengths, middle_tops))
     return 1 - band_masks(height, width, tops.to(device), (tops + lengths).to(device))
+
+
+def random_slice_masks(
+    n: int,
+    body: torch.Tensor,
+    min_share: float = 0.1,
+    max_share: float = 0.6,
+) -> torch.Tensor:
+    """n masks that remove everything on one side of a straight cut through a body, at any angle.
+
+    body is an (H, W) mask of the body's cells. Each cut runs in a random direction
+    and is placed so that the side that stays holds min_share to max_share of the
+    body's cells. Use with damage().
+    """
+    height, width = body.shape
+    angles = (2 * torch.pi * torch.rand(n)).to(body.device).view(-1, 1, 1)
+    shares = (min_share + (max_share - min_share) * torch.rand(n)).tolist()
+    rows = torch.arange(height, device=body.device).view(1, -1, 1)
+    cols = torch.arange(width, device=body.device).view(1, 1, -1)
+    # How far each cell lies along a direction at right angles to the cut; the near side stays.
+    distance = rows * torch.cos(angles) + cols * torch.sin(angles)
+    limits = [d[body > 0].quantile(share) for d, share in zip(distance, shares)]
+    return (distance > torch.stack(limits).view(-1, 1, 1)).unsqueeze(1).to(torch.float32)

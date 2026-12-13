@@ -6,7 +6,8 @@ back, so the rule also learns to keep the shape stable over long runs. With
 damage, the best grids of each pool batch lose a random disc of cells, so the
 rule also learns to regrow missing parts. With fragments, some grids keep only a
 piece of the body cut straight across, so the rule also learns to rebuild the
-whole body from a piece.
+whole body from a piece. With slices, some grids keep one side of a straight cut
+at any angle.
 """
 
 import time
@@ -16,7 +17,7 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from nca.ca import damage, make_seed, random_disc_masks, random_fragment_masks, step
+from nca.ca import ALPHA, damage, make_seed, random_disc_masks, random_fragment_masks, random_slice_masks, step
 from nca.device import get_device
 from nca.evaluate import per_sample_loss
 from nca.model import CellRule
@@ -35,6 +36,7 @@ class TrainConfig:
     pool_size: int = 0  # 0: every batch starts from the seed; >0: draw batches from a sample pool
     damage_n: int = 0  # with a pool: how many grids per batch lose a random disc
     fragment_n: int = 0  # with a pool: how many grids per batch keep only a fragment of the body
+    slice_n: int = 0  # with a pool: how many grids per batch keep one side of a straight cut at any angle
     seed: int = 0  # random seed, for reproducible runs
 
 
@@ -63,13 +65,15 @@ def sample_from_pool(
     seed: torch.Tensor,
     damage_n: int = 0,
     fragment_n: int = 0,
+    slice_n: int = 0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Draw a batch from the pool, worst first, and replace the worst with a fresh seed.
 
     With damage_n, the damage_n best grids, at the end of the batch, each lose a
     random disc of cells. With fragment_n, the fragment_n grids before those keep
     only a fragment of the body: a band of rows, as if cut straight across, which
-    suits a target whose body runs from the top of the grid to the bottom.
+    suits a target whose body runs from the top of the grid to the bottom. With
+    slice_n, the slice_n grids before those keep one side of a cut at any angle.
 
     Returns the pool indices and the batch. The batch is a copy (indexing with a
     tensor of indices copies), so changing it does not change the pool.
@@ -87,6 +91,10 @@ def sample_from_pool(
         end = len(x) - damage_n
         masks = random_fragment_masks(fragment_n, *x.shape[-2:], *body_rows(target), device=x.device)
         x[end - fragment_n : end] = damage(x[end - fragment_n : end], masks)
+    if slice_n:
+        end = len(x) - damage_n - fragment_n
+        masks = random_slice_masks(slice_n, target[ALPHA] > 0.5)
+        x[end - slice_n : end] = damage(x[end - slice_n : end], masks)
     return idx, x
 
 
@@ -103,10 +111,10 @@ def train(
     With checkpoint_path, the rule is saved every checkpoint_every iterations and at the end.
     """
     config = config or TrainConfig()
-    damaged = config.damage_n + config.fragment_n
+    damaged = config.damage_n + config.fragment_n + config.slice_n
     if damaged and not (config.pool_size and damaged < config.batch_size):
         raise ValueError(
-            "damage_n and fragment_n need a sample pool (pool_size > 0) and must leave room for the seed"
+            "damage_n, fragment_n and slice_n need a sample pool (pool_size > 0) and must leave room for the seed"
         )
     device = get_device(device)
     torch.manual_seed(config.seed)
@@ -126,7 +134,7 @@ def train(
             x = seed.repeat(config.batch_size, 1, 1, 1)
         else:
             idx, x = sample_from_pool(
-                pool, config.batch_size, target, seed, config.damage_n, config.fragment_n
+                pool, config.batch_size, target, seed, config.damage_n, config.fragment_n, config.slice_n
             )
 
         n_steps = int(torch.randint(config.min_steps, config.max_steps + 1, ()))

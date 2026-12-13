@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MorphoPixels: a lizard that regrows</title>
-  <meta name="description" content="A neural cellular automaton in the browser: every pixel runs the same tiny neural network, and together they grow a lizard and regrow what you cut away.">
+  <title>MorphoPixels: cut a worm, get two</title>
+  <meta name="description" content="A neural cellular automaton in the browser: slice a pixel flatworm with a knife, watch every piece regrow into a whole worm, and see the memory its cells use to do it.">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="main.js"></script>
 </head>
@@ -12,41 +12,54 @@
   <main>
     <header>
       <h1>MorphoPixels</h1>
-      <p class="lead">Every pixel is a cell running the same tiny neural network. Together they grow a lizard from a single cell, and regrow what you cut away.</p>
+      <p class="lead">Every pixel is a cell running the same tiny neural network, and sees only its neighbours. <span id="invitation">Cut the flatworm and each piece grows back into a whole one.</span></p>
     </header>
 
-    <div class="stage">
-      <div class="grid-frame">
-        <canvas id="grid" width="72" height="72" aria-label="The cellular automaton. Click or drag to cut away cells."></canvas>
-        <canvas id="brush" aria-hidden="true"></canvas>
-      </div>
+    <div class="panels">
+      <figure>
+        <figcaption><strong>Body</strong> what each cell shows</figcaption>
+        <canvas id="body" aria-label="The cells in their own colours. Drag across a body to cut it."></canvas>
+      </figure>
+      <figure>
+        <figcaption><strong>Memory</strong> each cell's 12 hidden numbers as one colour (by PCA)</figcaption>
+        <canvas id="memory" aria-label="The hidden state of the same cells, as colours. Drag across a body to cut it."></canvas>
+      </figure>
+    </div>
 
-      <div class="controls">
-        <p class="hint">Click or drag on the lizard to cut away cells.</p>
+    <div class="controls">
+      <fieldset class="choice">
+        <legend>Shape</legend>
+        <label><input type="radio" name="shape" value="planarian" checked><span>flatworm</span></label>
+        <label><input type="radio" name="shape" value="lizard"><span>lizard</span></label>
+      </fieldset>
 
-        <fieldset class="models">
-          <legend>Model</legend>
-          <label><input type="radio" name="model" value="growing"><span>growing</span></label>
-          <label><input type="radio" name="model" value="persisting"><span>persisting</span></label>
-          <label><input type="radio" name="model" value="regenerating" checked><span>regenerating</span></label>
-        </fieldset>
-        <p id="description" class="description"></p>
+      <fieldset class="choice">
+        <legend>Tool</legend>
+        <label><input type="radio" name="tool" value="knife" checked><span>knife</span></label>
+        <label><input type="radio" name="tool" value="eraser"><span>eraser</span></label>
+      </fieldset>
 
-        <div class="buttons">
-          <button id="reset" type="button">Start again</button>
-          <button id="pause" type="button">Pause</button>
-        </div>
+      <label class="slider">Speed
+        <input id="speed" type="range" min="10" max="240" step="10" value="60">
+      </label>
 
-        <label class="slider">Cut size
-          <input id="radius" type="range" min="3" max="16" value="8">
-        </label>
-        <label class="slider">Speed
-          <input id="speed" type="range" min="10" max="240" step="10" value="60">
-        </label>
-
-        <p id="status" class="status" aria-live="polite">Loading the model…</p>
+      <div class="buttons">
+        <button id="reset" type="button">Start again</button>
+        <button id="pause" type="button">Pause</button>
       </div>
     </div>
+
+    <div id="lizard-models" class="controls" hidden>
+      <fieldset class="choice">
+        <legend>Training</legend>
+        <label><input type="radio" name="model" value="growing"><span>growing</span></label>
+        <label><input type="radio" name="model" value="persisting"><span>persisting</span></label>
+        <label><input type="radio" name="model" value="regenerating" checked><span>regenerating</span></label>
+      </fieldset>
+      <p id="description" class="description"></p>
+    </div>
+
+    <p id="status" class="status">Loading the model…</p>
 
     <footer>
       <p>A PyTorch reimplementation of <a href="https://distill.pub/2020/growing-ca/">Growing Neural Cellular Automata</a> (Mordvintsev, Randazzo, Niklasson &amp; Levin, Distill, 2020).</p>

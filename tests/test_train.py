@@ -1,4 +1,4 @@
-"""Training: gradient normalisation, the sample pool, damage and fragments, short runs that learn,
+"""Training: gradient normalisation, the sample pool, damage, fragments and slices, short runs that learn,
 reproducibility, checkpoints."""
 
 import math
@@ -90,12 +90,29 @@ def test_pool_batch_keeps_fragments_before_the_damaged():
     assert (batch[5] == 0).any()  # the best grid still loses a disc
 
 
+def test_pool_batch_keeps_slices_before_the_fragments():
+    pool = torch.ones(6, 16, 32, 32) * torch.arange(1.0, 7.0).view(6, 1, 1, 1)
+    target = torch.zeros(4, 32, 32)
+    target[3, 8:24, 12:20] = 1.0
+    torch.manual_seed(0)
+    idx, batch = sample_from_pool(pool, 6, target, make_seed(32, 32), damage_n=1, fragment_n=1, slice_n=2)
+
+    assert torch.equal(batch[1], pool[idx[1]])  # untouched
+    for grid, i in zip(batch[2:4], idx[2:4]):
+        kept = grid[0] != 0
+        share = kept[target[3] > 0.5].float().mean()
+        assert 0.05 < share < 0.65  # part of the body is left
+        assert torch.equal(grid[:, kept], pool[i][:, kept])  # unchanged
+        assert grid[:, ~kept].abs().sum() == 0  # the other side cleared
+    assert (batch[4] == 0).any() and (batch[5] == 0).any()  # the fragment and the disc
+
+
 @pytest.mark.parametrize(
-    "pool_size, damage_n, fragment_n",
-    [(0, 1, 0), (16, TINY.batch_size, 0), (0, 0, 1), (16, 2, TINY.batch_size - 2)],
+    "pool_size, damage_n, fragment_n, slice_n",
+    [(0, 1, 0, 0), (16, TINY.batch_size, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1), (16, 1, 1, TINY.batch_size - 2)],
 )
-def test_damage_needs_a_pool_and_room_for_the_seed(pool_size, damage_n, fragment_n):
-    config = replace(TINY, pool_size=pool_size, damage_n=damage_n, fragment_n=fragment_n)
+def test_damage_needs_a_pool_and_room_for_the_seed(pool_size, damage_n, fragment_n, slice_n):
+    config = replace(TINY, pool_size=pool_size, damage_n=damage_n, fragment_n=fragment_n, slice_n=slice_n)
     with pytest.raises(ValueError):
         train(square_target(), config, device="cpu")
 
@@ -121,8 +138,8 @@ def test_pool_training_writes_results_back():
 
 
 def test_same_seed_same_run():
-    # With a pool, damage and fragments, so that every source of randomness is covered.
-    config = replace(TINY, iterations=10, pool_size=16, damage_n=1, fragment_n=1)
+    # With a pool, damage, fragments and slices, so that every source of randomness is covered.
+    config = replace(TINY, iterations=10, pool_size=16, damage_n=1, fragment_n=1, slice_n=1)
     first = train(square_target(), config, device="cpu", log_every=0).losses
     again = train(square_target(), config, device="cpu", log_every=0).losses
     other = train(square_target(), replace(config, seed=1), device="cpu", log_every=0).losses
