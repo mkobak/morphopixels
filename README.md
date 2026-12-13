@@ -26,20 +26,22 @@ uv run pytest    # run the tests
 - **Knife:** drag a line across a worm. The pieces slide apart and each regrows into a whole worm. One stroke can cut several worms, and the dish holds 18.
 - **Memory:** a second panel shows the 12 hidden channels of every cell as one colour, so you can watch a piece rebuild its map of the body. The three directions in which the hidden channels vary the most are shown as red, green and blue.
 - **Lizard:** the target of the paper, with three rules to compare: growing, persisting and regenerating.
-- **How it works:** below the dish, a worm of its own runs slowly, at 10 steps a second or as set on its own slider, and one cell's update is shown part by part with its live values: what it holds, what it perceives, what the network makes of it, the change it proposes and the alive check. A button cuts the worm just below the followed cell, so the cell's reaction can be watched, slowed down or paused and followed one step at a time. [web/cell.js](web/cell.js) works that one cell out in plain JavaScript from the rule's weights. Pictures of what the rule grew at points during its training show how it learned.
+- **How it works:** below the dish, a second worm runs slowly, 10 steps a second by default, and one cell's step is shown part by part with its current numbers: what it holds, what it sees, what the network makes of it, the change it proposes and whether it stays alive. A button cuts the worm just below the cell, to watch how it reacts, if need be paused and one step at a time. [web/cell.js](web/cell.js) works that one cell out in plain JavaScript from the rule's weights. Pictures of what the rule grew at points during its training show how it learned.
 
 The worm is the curved planarian of [experiments/08_curved.py](experiments/08_curved.py), trained in one run by [experiments/11_from_scratch.py](experiments/11_from_scratch.py). Its rule practised on discs cut out and on cuts at any angle, and it keeps its worm in place, in shape and free of stray cells over long runs. Every worm grows in a walled box, so it can't run into the next one.
 
-Every push to `main` that changes `web/` publishes the page to [GitHub Pages](https://mkobak.github.io/morphopixels/) through [.github/workflows/pages.yml](.github/workflows/pages.yml). To run it locally:
+Every push to `main` that changes `web/` publishes the page to [GitHub Pages](https://mkobak.github.io/morphopixels/) through [.github/workflows/pages.yml](.github/workflows/pages.yml). The published copy's scripts, stylesheet and models get URLs ending in the commit, so that browsers don't mix new files with old cached ones. To run it locally:
 
 ```bash
 python3 -m http.server --directory web    # then open http://localhost:8000
 ```
 
-The models in `web/models/` are single CA steps exported from the training checkpoints. Each comes with a JSON file that turns its hidden channels into colours and holds the network's weights for the walkthrough. The training pictures come from the snapshots that the worm's training run kept along the way:
+The models in `web/models/` are single CA steps exported from the training checkpoints. Each comes with a JSON file that turns its hidden channels into colours and holds the network's weights for the walkthrough. The colours are the first three principal components of a grown body's hidden channels, each spread evenly over its cells, so that every colour uses its whole range. The training pictures come from the snapshots that the worm's training run kept along the way:
 
 ```bash
 uv run python -m nca.export checkpoints/worm_scratch.pt web/models/planarian.onnx
+uv run python -m nca.export checkpoints/growing.pt web/models/growing.onnx
+uv run python -m nca.export checkpoints/persisting.pt web/models/persisting.onnx
 uv run python -m nca.export checkpoints/regenerating.pt web/models/regenerating.onnx
 uv run python -m nca.learning checkpoints/worm_scratch.pt data/planarian_curved.png web/models/learning.png
 ```

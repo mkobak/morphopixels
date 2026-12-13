@@ -1,7 +1,7 @@
 // The "How it works" section: one cell's update, part by part, with the live values of a cell of
 // a worm that runs slowly here, and what the rule grew at points during its training.
 
-import { caStep, loadRule } from "./automaton.js";
+import { VERSION, caStep, loadRule } from "./automaton.js";
 import { ALIVE_THRESHOLD, INPUTS, SOBEL_X, SOBEL_Y, UNITS, filter, followCell } from "./cell.js";
 import { ALPHA, CHANNELS, Dish, SHAPES } from "./dish.js";
 
@@ -128,8 +128,8 @@ const STEPS = [
   {
     title: "A cell is 16 numbers",
     text:
-      "Four of them are what you see: red, green, blue and alpha, its opacity. The other 12 are hidden. " +
-      "The cell uses them as a memory, and the Memory panel above shows them as colours.",
+      "Four of them are what you see: red, green, blue and alpha, which is how opaque the cell is. The " +
+      "other 12 are hidden. The cell uses them as a memory; the Memory panel at the top shows them as colours.",
     draw: drawState,
     reading: ({ own }) =>
       own[ALPHA] > ALIVE_THRESHOLD
@@ -142,9 +142,9 @@ const STEPS = [
   {
     title: "It sees only its 8 neighbours",
     text:
-      "For each of its 16 numbers, the cell takes its own value and two differences: right minus left, " +
-      "and below minus above. The direct neighbours count twice, the corners once. On the left, this for " +
-      "alpha; on the right, all 48 numbers the cell perceives.",
+      "For each of its 16 numbers, the cell looks at its own value and at two differences around it: right " +
+      "minus left, and below minus above. Neighbours at the sides count twice as much as those at the " +
+      "corners. The picture shows this for alpha on the left, and all 48 numbers the cell sees on the right.",
     draw: drawPerception,
     reading: ({ inputs }) =>
       `Alpha: own ${inputs[3 * ALPHA].toFixed(2)}, right minus left ${inputs[3 * ALPHA + 1].toFixed(2)}, ` +
@@ -153,25 +153,25 @@ const STEPS = [
   {
     title: "The same small network runs in every cell",
     text:
-      "The 48 numbers go into 128 units. Each unit adds them up with its own weights, and a sum below zero " +
-      "becomes 0. Sixteen more weighted sums of the units give a change for each of the cell's numbers. " +
-      "Every cell uses the same 8,336 weights; cells differ only in what they see.",
+      "The 48 numbers go into 128 units. Each unit adds them up, each with its own weight, and turns a sum " +
+      "below zero into 0. From the units, 16 more weighted sums give a change for each of the cell's 16 " +
+      "numbers. All cells share the same 8,336 weights; they differ only in what they see.",
     draw: drawNetwork,
     reading: ({ units }) => `Units above zero for this cell: ${units.filter((u) => u > 0).length} of ${UNITS}.`,
   },
   {
     title: "It proposes a change, and a coin decides",
     text:
-      "Where the body is already right, the change is tiny; where something is missing, it is large. " +
-      "In each step a coin flip decides whether the cell applies it, so that the cells don't all act " +
-      "at once, as there is no clock they could share.",
+      "Where the body is already right, the proposed change is tiny; where something is missing, it is " +
+      "large. In each step, a coin flip decides whether the cell applies its change. So the cells don't " +
+      "all act at the same moment, much like real cells, which share no clock.",
     draw: drawChange,
     reading: ({ change, own }) => {
       let largest = 0;
       change.forEach((v, c) => (Math.abs(v) > Math.abs(change[largest]) ? (largest = c) : null));
       const size = Math.abs(change[largest]);
       if (own[ALPHA] <= ALIVE_THRESHOLD && size > 0) {
-        return `Even an empty cell proposes a change, ${size.toFixed(3)} at most: the next part throws it away.`;
+        return `An empty cell proposes a change too, at most ${size.toFixed(3)}, but part 5 throws it away.`;
       }
       return `Largest proposed change: ${size.toFixed(size < 0.01 ? 4 : 3)}, for ${NAMES[largest]}.`;
     },
@@ -179,9 +179,10 @@ const STEPS = [
   {
     title: "Only cells next to the body stay alive",
     text:
-      "A cell stays alive only if it or one of its 8 neighbours has alpha above 0.1, before and after the " +
-      "update. Otherwise all 16 of its numbers are set to 0, whatever the network proposed. This keeps the " +
-      "background empty, and makes crumbs disappear. Then every cell does it all again, many times a second.",
+      "A cell stays alive only if it or one of its 8 neighbours has alpha above 0.1, both before and after " +
+      "the change. Otherwise all 16 of its numbers are set to 0, whatever the network proposed. This keeps " +
+      "the background empty and removes stray crumbs. Then every cell starts again from part 1, in the " +
+      "next step.",
     draw: drawAlive,
     reading: ({ largest }) =>
       largest > ALIVE_THRESHOLD
@@ -555,7 +556,7 @@ export class Walkthrough {
     show(this.readout, step.reading(values));
 
     let status = `Step ${this.steps.toLocaleString("en")}`;
-    if (!this.running) status += ", paused: go one step at a time, or run.";
+    if (!this.running) status += ", paused. Go one step at a time, or run.";
     else status += `, running at ${this.speed.value} step${this.speed.value === "1" ? "" : "s"} a second.`;
     show(this.status, status);
     show(this.runButton, this.running ? "Pause" : "Run");
@@ -682,9 +683,9 @@ export async function showLearning() {
   let data;
   let image;
   try {
-    data = await (await fetch("models/learning.json")).json();
+    data = await (await fetch(`models/learning.json${VERSION}`)).json();
     image = new Image();
-    image.src = `models/${data.image}`;
+    image.src = `models/${data.image}${VERSION}`;
     await image.decode();
   } catch {
     strip.closest("figure").hidden = true;
@@ -697,7 +698,7 @@ export async function showLearning() {
     canvas.width = width;
     canvas.height = height;
     canvas.getContext("2d").drawImage(image, i * width, 0, width, height, 0, 0, width, height);
-    canvas.setAttribute("aria-label", `The worm grown by the rule after ${iteration} updates`);
+    canvas.setAttribute("aria-label", `The worm grown by the rule after ${iteration} rounds of training`);
     const caption = document.createElement("figcaption");
     const last = i === data.iterations.length - 1;
     caption.textContent = `${iteration.toLocaleString("en")}${last ? ", end" : ""}`;
@@ -778,7 +779,7 @@ function drawLoss(canvas, data, highlighted) {
     const label = tick >= 1000 ? `${Math.round(tick / 100) / 10}k` : `${tick}`;
     write(context, label, x(tick), height - bottom + 12, { align: "center", size: 10, colour: SECONDARY });
   }
-  write(context, "updates (square-root scale)", width - right, height - 4, {
+  write(context, "rounds of training (square-root scale)", width - right, height - 4, {
     align: "right",
     size: 11,
     colour: SECONDARY,
@@ -802,7 +803,7 @@ function drawLoss(canvas, data, highlighted) {
     context.lineWidth = 2;
     context.stroke();
     if (k === highlighted) {
-      const text = `${it.toLocaleString("en")} updates · loss ${value.toPrecision(2)}`;
+      const text = `${it.toLocaleString("en")} rounds · loss ${value.toPrecision(2)}`;
       // Beside the dot, on the side with more room.
       const leftSide = px > width / 2;
       write(context, text, px + (leftSide ? -10 : 10), py - 14, {

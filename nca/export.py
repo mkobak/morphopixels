@@ -26,6 +26,8 @@ from nca.ca import ALPHA, make_seed, step
 from nca.evaluate import run
 from nca.model import CellRule
 from nca.targets import GRID_SIZE
+
+LEVELS = 33  # values per memory colour that split the cells into 32 equal groups
 from nca.train import load_checkpoint
 
 
@@ -65,9 +67,13 @@ def memory_colours(x: torch.Tensor) -> dict[str, list]:
     """How to turn hidden channels into red, green and blue, from grown grids x (n, channels, H, W).
 
     The three directions in which the hidden values of solid cells vary the most
-    (their first principal components) become red, green and blue. Each is scaled
-    so that most cells fall between 0 and 1. For a cell with hidden values h, its
-    colours are weights @ h + bias, clipped to 0..1.
+    (their first principal components) become red, green and blue. For a cell with
+    hidden values h, its values along them are weights @ h + bias. For each colour,
+    levels holds LEVELS values that split the solid cells' values into equal groups,
+    and a cell's colour is its value's position among them: 0 at the first level, 1
+    at the last, in between by straight lines from level to level. Every colour is
+    then spread evenly over the cells, even where most cells have similar values
+    and a few stand far out.
     """
     hidden = x[:, ALPHA + 1 :].permute(0, 2, 3, 1)[x[:, ALPHA] > 0.5].cpu()  # (cells, hidden channels)
     mean = hidden.mean(dim=0)
@@ -76,10 +82,8 @@ def memory_colours(x: torch.Tensor) -> dict[str, list]:
     largest = directions.abs().argmax(dim=1, keepdim=True)
     directions = directions * directions.gather(1, largest).sign()
     values = (hidden - mean) @ directions.T
-    low, high = values.quantile(0.02, dim=0), values.quantile(0.98, dim=0)
-    weights = directions / (high - low).unsqueeze(1)
-    bias = -(weights @ mean) - low / (high - low)
-    return {"weights": weights.tolist(), "bias": bias.tolist()}
+    levels = values.quantile(torch.linspace(0, 1, LEVELS), dim=0).T  # (3, LEVELS)
+    return {"weights": directions.tolist(), "bias": (-(directions @ mean)).tolist(), "levels": levels.tolist()}
 
 
 def network_weights(rule: CellRule) -> dict[str, str]:

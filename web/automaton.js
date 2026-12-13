@@ -12,12 +12,18 @@ const FIRE_RATE = 0.5; // chance that a cell updates in a step, as in training
 
 ort.env.wasm.numThreads = 1; // threads need cross-origin isolation, which GitHub Pages can't turn on
 
+// On the published page every script's URL ends in "?v=<commit>", added by .github/workflows/pages.yml;
+// run locally, this is empty. The data files fetched below get the same ending, so that a browser
+// never mixes files of one version with copies it cached from an earlier one.
+export const VERSION = new URL(import.meta.url).search;
+
 // The rule `name` from models/: an ONNX session of its step, the colours for its hidden channels and
 // its update network's weights. Every call makes a new session, so two dishes can run at once.
 export async function loadRule(name) {
-  const response = await fetch(`models/${name}.json`);
+  const response = await fetch(`models/${name}.json${VERSION}`);
   if (!response.ok) throw new Error(`models/${name}.json: ${response.status}`);
-  const session = await ort.InferenceSession.create(`models/${name}.onnx`, { executionProviders: ["wasm"] });
+  const options = { executionProviders: ["wasm"] };
+  const session = await ort.InferenceSession.create(`models/${name}.onnx${VERSION}`, options);
   const { colours, network } = await response.json();
   return { session, colours, network: decodeNetwork(network) };
 }

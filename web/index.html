@@ -65,13 +65,13 @@
       <h2 id="how-title">How it works</h2>
 
       <h3>One step, seen by one cell</h3>
-      <p class="intro">A worm of its own, running slowly, at a speed of its own. On the left is its body, and next to it one cell with its 8 neighbours, enlarged; click a cell in either to follow that one instead. Cut just below the cell and watch how the cell reacts; pause to go one step at a time.</p>
+      <p class="intro">Every cell repeats the same few steps, over and over. This worm runs slowly, so that you can follow one of its cells. On the left is the whole worm, and next to it the cell and its 8 neighbours, enlarged; click any cell to follow that one instead. The five parts show what the cell does in one step, with its current numbers. To see how it reacts to an injury, cut the worm just below it, and pause to go one step at a time.</p>
 
       <div class="walkthrough">
         <div class="views">
           <figure class="overview">
-            <canvas id="overview" aria-label="The body of the followed cell. Click a cell to follow it."></canvas>
-            <figcaption>its body</figcaption>
+            <canvas id="overview" aria-label="The worm of the followed cell. Click a cell to follow it."></canvas>
+            <figcaption>the worm</figcaption>
           </figure>
           <figure class="zoom">
             <canvas id="zoom" aria-label="The followed cell and the cells around it, enlarged. Click a cell to follow it."></canvas>
@@ -109,15 +109,15 @@
 
       <h3>How the rule learned this</h3>
       <ol class="learning-steps">
-        <li><strong>Start.</strong> The network's 8,336 weights start random, except the last layer, which starts at zero: every cell proposes no change, so the seed just sits there.</li>
-        <li><strong>Grow and compare.</strong> The rule runs for 64 to 96 steps from the seed. Then every cell's colour and alpha are compared with the target picture, and the loss is their average squared difference.</li>
-        <li><strong>Nudge the weights.</strong> Backpropagation follows every cell's error back through all the steps to the shared weights. One cell's error (too pale here, should be empty there) reaches the weights through that cell and through every cell that affected it along the way. Each weight then moves a little in the direction that lowers the loss.</li>
-        <li><strong>Repeat.</strong> Thousands of times. Results go back into a pool and are grown further later, so the rule learns to keep the worm, not only to reach it. Two in every eight are cut first, so it also learns to regrow.</li>
+        <li><strong>Start.</strong> The network's 8,336 weights start out random, except for the last layer, which starts at zero. So at first every cell proposes no change, and the seed just sits there.</li>
+        <li><strong>Grow and compare.</strong> The rule runs for 64 to 96 steps from a single seed cell. Then each cell's colour and alpha are compared with the target picture. The loss is their average squared difference.</li>
+        <li><strong>Nudge the weights.</strong> Backpropagation traces every cell's error back through all the steps to the shared weights. A cell's error, such as too pale here or not empty there, reaches the weights through that cell and through every cell that affected it along the way. Then each weight moves a little in the direction that lowers the loss.</li>
+        <li><strong>Repeat.</strong> That is one round of training, and it is repeated thousands of times. Each round grows 8 worms taken from a pool of 1,024, and puts them back afterwards, so later rounds grow them further. That way the rule learns to keep the worm, not only to reach it. Two of the 8 are cut before they grow on, so it also learns to regrow.</li>
       </ol>
       <figure class="learning">
-        <figcaption><strong>Training</strong> what the rule grows in 96 steps from the seed, after more and more updates</figcaption>
+        <figcaption><strong>Training</strong> what the rule grows from a seed in 96 steps, after more and more rounds of training</figcaption>
         <div id="learning-strip" class="learning-strip"></div>
-        <canvas id="learning-loss" aria-label="The training loss, falling over the updates"></canvas>
+        <canvas id="learning-loss" aria-label="The training loss, falling over the rounds of training"></canvas>
       </figure>
     </section>
 

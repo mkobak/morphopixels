@@ -99,7 +99,7 @@ const active = () => running && !slide;
 function pictures(state, height, width) {
   const cells = height * width;
   const images = [new ImageData(width, height), new ImageData(width, height)];
-  const { weights, bias } = model.colours;
+  const { weights, bias, levels } = model.colours;
   for (let i = 0; i < cells; i++) {
     const alpha = Math.min(Math.max(state[ALPHA * cells + i], 0), 1);
     for (let c = 0; c < 3; c++) {
@@ -110,7 +110,7 @@ function pictures(state, height, width) {
       if (alpha > 0) {
         value = bias[c];
         for (let k = 0; k < HIDDEN; k++) value += weights[c][k] * state[(ALPHA + 1 + k) * cells + i];
-        value = Math.min(Math.max(value, 0), 1) * alpha + 1 - alpha;
+        value = position(levels[c], value) * alpha + 1 - alpha;
       }
       images[1].data[4 * i + c] = 255 * value;
     }
@@ -121,6 +121,17 @@ function pictures(state, height, width) {
     canvas.getContext("2d").putImageData(image, 0, 0);
     return canvas;
   });
+}
+
+// Where a value lies among the levels, which split the cells of a grown body into equal groups:
+// 0 at the first level, 1 at the last, in between by straight lines from level to level.
+function position(levels, value) {
+  const last = levels.length - 1;
+  if (value <= levels[0]) return 0;
+  if (value >= levels[last]) return 1;
+  let i = 0;
+  while (levels[i + 1] <= value) i++;
+  return (i + (value - levels[i]) / (levels[i + 1] - levels[i])) / last;
 }
 
 function draw() {

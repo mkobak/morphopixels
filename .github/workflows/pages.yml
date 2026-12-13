@@ -26,6 +26,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      # GitHub Pages lets browsers keep each file for 10 minutes, so after a push a browser could mix
+      # the new page with old copies of its scripts. Each push therefore gives the stylesheet and the
+      # scripts new URLs, ending in ?v=<commit>, and the scripts pass that ending on to the files they
+      # fetch. Only the published copy changes; the files in web/ stay as they are.
+      - name: Give the page's files URLs of this commit
+        run: |
+          stamp="?v=${GITHUB_SHA::12}"
+          sed -i -E "s/(href=\"style\.css|src=\"main\.js)\"/\1${stamp}\"/" web/index.html
+          sed -i -E "s/(from \"\.\/[a-z]+\.js)\"/\1${stamp}\"/" web/*.js
+          # Every link must have been stamped.
+          test "$(grep -cF "${stamp}" web/index.html)" -eq 2
+          if grep -nE 'from "\./[a-z]+\.js"' web/*.js; then exit 1; fi
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
