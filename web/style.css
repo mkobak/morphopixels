@@ -59,7 +59,7 @@ figcaption strong {
   color: var(--text);
 }
 
-figure canvas {
+.panels canvas {
   display: block;
   width: 100%;
   aspect-ratio: 1;
@@ -190,6 +190,197 @@ button:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.how {
+  margin-top: 48px;
+  padding-top: 8px;
+  border-top: 1px solid var(--grid);
+}
+
+.how h2 {
+  margin: 16px 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.how h3 {
+  margin: 28px 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.how .intro,
+.learning-steps {
+  max-width: 70ch;
+  margin: 0 0 16px;
+  color: var(--secondary);
+}
+
+.walkthrough {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.views {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.overview canvas,
+.zoom canvas {
+  display: block;
+  cursor: pointer;
+}
+
+.zoom canvas {
+  width: 190px;
+  height: 190px;
+}
+
+.views figcaption {
+  margin: 6px 0 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.mark {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  vertical-align: -1px;
+}
+
+.mark.dashed {
+  border: 1.5px dashed var(--secondary);
+}
+
+.walk-count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.walk-step h4 {
+  margin: 2px 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.walk-step p {
+  max-width: 70ch;
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+#walk-picture {
+  display: block;
+  width: 100%;
+}
+
+.walk-step .walk-reading {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.walk-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: 18px;
+}
+
+.walk-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.walk-dots button {
+  flex: none;
+  width: 32px;
+  padding: 5px 0;
+}
+
+.walk-dots button[aria-current="step"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.walk-speed {
+  flex: 0 1 160px;
+}
+
+.walk-pace {
+  margin-left: auto;
+}
+
+.walk-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.learning-steps {
+  padding-left: 22px;
+}
+
+.learning-steps li {
+  margin-bottom: 8px;
+}
+
+.learning-steps strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.learning {
+  margin-top: 8px;
+}
+
+.learning-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 10px;
+}
+
+.learning-strip figure {
+  margin: 0;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.learning-strip figure.current {
+  border-color: var(--accent);
+}
+
+.learning-strip canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+.learning-strip figcaption {
+  margin: 4px 0 0;
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#learning-loss {
+  display: block;
+  width: 100%;
+  height: 180px;
+  margin-top: 12px;
+}
+
 footer {
   margin-top: 40px;
   padding-top: 16px;
@@ -213,5 +404,23 @@ a {
 
   #memory {
     touch-action: pan-y; /* up and down scrolls the page past the panels, a stroke to the side still cuts */
+  }
+
+  .walkthrough {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .zoom canvas {
+    width: 160px;
+    height: 160px;
+  }
+
+  .walk-pace {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+
+  .learning-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }

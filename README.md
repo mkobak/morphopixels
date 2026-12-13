@@ -26,8 +26,9 @@ uv run pytest    # run the tests
 - **Knife:** drag a line across a worm. The pieces slide apart and each regrows into a whole worm. One stroke can cut several worms, and the dish holds 18.
 - **Memory:** a second panel shows the 12 hidden channels of every cell as one colour, so you can watch a piece rebuild its map of the body. The three directions in which the hidden channels vary the most are shown as red, green and blue.
 - **Lizard:** the target of the paper, with three rules to compare: growing, persisting and regenerating.
+- **How it works:** below the dish, a worm of its own runs slowly, at 10 steps a second or as set on its own slider, and one cell's update is shown part by part with its live values: what it holds, what it perceives, what the network makes of it, the change it proposes and the alive check. A button cuts the worm just below the followed cell, so the cell's reaction can be watched, slowed down or paused and followed one step at a time. [web/cell.js](web/cell.js) works that one cell out in plain JavaScript from the rule's weights. Pictures of what the rule grew at points during its training show how it learned.
 
-The worm is the curved planarian of [experiments/08_curved.py](experiments/08_curved.py), with the extra training of [experiments/10_more_training.py](experiments/10_more_training.py). Its rule practised on discs cut out, on pieces cut straight across and on cuts at any angle, and it keeps its worm in place, in shape and free of stray cells over long runs. Every worm grows in a walled box, so it can't run into the next one.
+The worm is the curved planarian of [experiments/08_curved.py](experiments/08_curved.py), trained in one run by [experiments/11_from_scratch.py](experiments/11_from_scratch.py). Its rule practised on discs cut out and on cuts at any angle, and it keeps its worm in place, in shape and free of stray cells over long runs. Every worm grows in a walled box, so it can't run into the next one.
 
 Every push to `main` that changes `web/` publishes the page to [GitHub Pages](https://mkobak.github.io/morphopixels/) through [.github/workflows/pages.yml](.github/workflows/pages.yml). To run it locally:
 
@@ -35,11 +36,12 @@ Every push to `main` that changes `web/` publishes the page to [GitHub Pages](ht
 python3 -m http.server --directory web    # then open http://localhost:8000
 ```
 
-The models in `web/models/` are single CA steps exported from the training checkpoints, each with a small JSON file that turns its hidden channels into colours:
+The models in `web/models/` are single CA steps exported from the training checkpoints. Each comes with a JSON file that turns its hidden channels into colours and holds the network's weights for the walkthrough. The training pictures come from the snapshots that the worm's training run kept along the way:
 
 ```bash
-uv run python -m nca.export checkpoints/worm_less_damage.pt web/models/planarian.onnx
+uv run python -m nca.export checkpoints/worm_scratch.pt web/models/planarian.onnx
 uv run python -m nca.export checkpoints/regenerating.pt web/models/regenerating.onnx
+uv run python -m nca.learning checkpoints/worm_scratch.pt data/planarian_curved.png web/models/learning.png
 ```
 
 ## Results
@@ -128,13 +130,38 @@ The worm of 08 trained for 12,000 iterations, and its loss was still falling at 
 | pieces of 10% of the worm that regrow | 100% | 100% | 98% | 100% |
 | cells the worm moves in 6,000 steps | 0.1 | 0.6 | 0.0 | 0.0 |
 
-More training alone clears most of the flashing and keeps the shape over long runs, though its worms take longer to settle. Damaging fewer worms does much more: over long runs the worm stays nearly 8 times closer to the target than before, doesn't move, and the pale cells are practically gone. The price is the smallest pieces: a twentieth of the worm regrows 64% of the time, against 95%. Pieces of a tenth or more still regrow nearly always, and the demo drops pieces under 50 cells, an eighth of this worm, so it now uses this rule. Counting empty cells twice lands in between, without the drift that a weight of 10 brought in 09.
+More training alone clears most of the flashing and keeps the shape over long runs, though its worms take longer to settle. Damaging fewer worms does much more: over long runs the worm stays nearly 8 times closer to the target than before, doesn't move, and the pale cells are practically gone. The price is the smallest pieces: a twentieth of the worm regrows 64% of the time, against 95%. Pieces of a tenth or more still regrow nearly always, and the demo drops pieces under 50 cells, an eighth of this worm, so pieces that small never come up there. Counting empty cells twice lands in between, without the drift that a weight of 10 brought in 09.
 
 ![How far uncut worms are from the target over a long run, for the rule of 08 and the three continued rules](experiments/figures/10_more_training_shape.png)
 
 ![Where pale cells flash on around uncut worms, for the same four rules](experiments/figures/10_more_training_ghosts.png)
 
 ![How often a piece regrows a whole worm, by its size, for the same four rules](experiments/figures/10_more_training_regrowth.png)
+
+### One run from scratch
+
+The worm of 10 trained in two stages: 12,000 iterations with 5 of every 8 worms damaged, then 6,000 more with 2 of 8. [11](experiments/11_from_scratch.py) asks whether it needs both: it trains a fresh rule once, with 2 of every 8 worms damaged from the start, by a disc and a slice. Instead of running for a fixed length, training stops by itself once the loss stops falling. After the learning rate drops, the losses are taken in blocks of 1,000 iterations, and training ends when three blocks in a row have a median no more than 5% below the best block's. Allowed up to 30,000 iterations, it stopped after 21,000, about an hour on an M5 Pro. It also kept copies of the rule along the way, which the demo's walkthrough shows growing.
+
+| | 08, then 10 with 2 of 8 damaged | one run from scratch |
+|---|---|---|
+| training iterations | 12,000 + 6,000 | 21,000 |
+| shape error at step 300 (× 10⁻⁴) | 0.55 | 0.20 |
+| shape error at step 6,300 (× 10⁻⁴) | 0.66 | 0.20 |
+| flashing cells per worm and step | 0.02 | 0.00 |
+| stray cells per worm and step | 0.00 | 0.00 |
+| pieces of 5% of the worm that regrow | 64% | 50% |
+| pieces of 10% of the worm that regrow | 98% | 95% |
+| cells the worm moves in 6,000 steps | 0.0 | 0.0 |
+
+The two stages aren't needed. Trained once, the rule keeps its worm about three times closer to the target, from step 300 to step 6,300, and no pale cells flash on at all. It regrows the smallest pieces a little less often: half of the pieces of a twentieth of the worm, against 64%. From 15% up, both rules regrow nearly every piece. As the demo drops pieces under 50 cells, it now uses this rule, which one script trains again from nothing.
+
+![The training loss of the run from scratch, which stopped by itself after 21,000 iterations](experiments/figures/11_from_scratch_loss.png)
+
+![How far uncut worms are from the target over a long run, for the two-stage rule and the rule trained in one run](experiments/figures/11_from_scratch_shape.png)
+
+![Where pale cells flash on around uncut worms, for the same two rules](experiments/figures/11_from_scratch_ghosts.png)
+
+![How often a piece regrows a whole worm, by its size, for the same two rules](experiments/figures/11_from_scratch_regrowth.png)
 
 ## Limitations
 

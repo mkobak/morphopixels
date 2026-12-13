@@ -9,7 +9,8 @@ piece of the body cut straight across, so the rule also learns to rebuild the
 whole body from a piece. With slices, some grids keep one side of a straight cut
 at any angle. With a shift tolerance, the loss forgives a body that grew a few
 cells away from the target's place. With an empty weight above 1, stray cells
-where the target is empty cost more than errors on the body.
+where the target is empty cost more than errors on the body. With a stop window,
+training ends early once the loss stops falling.
 """
 
 import copy
@@ -43,6 +44,12 @@ class TrainConfig:
     shift_tolerance: int = 0  # the loss compares each grid with the target moved by up to this many cells
     empty_weight: float = 1.0  # the errors of cells that are empty in the target count this many times
     seed: int = 0  # random seed, for reproducible runs
+    # Early stopping, after the learning rate drop: the losses are split into blocks of stop_window iterations,
+    # and training stops once stop_patience blocks in a row have a median loss no lower than the best block's
+    # by min_improvement. 0: always run all iterations.
+    stop_window: int = 0
+    stop_patience: int = 3
+    min_improvement: float = 0.05
 
 
 @dataclass
@@ -61,6 +68,25 @@ def normalize_gradients(model: nn.Module) -> None:
     for p in model.parameters():
         if p.grad is not None:
             p.grad /= p.grad.norm() + 1e-8  # + 1e-8 avoids dividing by zero
+
+
+def loss_stopped_falling(
+    losses: list[float], start: int, window: int, patience: int, min_improvement: float
+) -> bool:
+    """Whether the last `patience` full blocks of `window` losses after index `start` all failed to beat the
+    best earlier block's median by the fraction min_improvement.
+
+    Medians keep the losses of a few freshly damaged grids from deciding it.
+    """
+    starts = range(start, len(losses) - window + 1, window)
+    blocks = [torch.tensor(losses[i : i + window]).median().item() for i in starts]
+    best, stale = blocks[0] if blocks else 0.0, 0
+    for block in blocks[1:]:
+        if block < best * (1 - min_improvement):
+            best, stale = block, 0
+        else:
+            stale += 1
+    return stale >= patience
 
 
 def sample_from_pool(
@@ -114,11 +140,14 @@ def train(
     checkpoint_every: int = 1000,
     log_every: int = 100,
     rule: CellRule | None = None,
+    snapshots: tuple[int, ...] = (),
 ) -> TrainResult:
     """Train a CellRule to grow `target` (shape (4, H, W), RGBA) from a single seed cell.
 
     With rule, training continues from a copy of its weights instead of a fresh rule.
     With checkpoint_path, the rule is saved every checkpoint_every iterations and at the end.
+    With snapshots, a copy is also kept after each of those iterations (0: before training),
+    next to the checkpoint: run.pt gives run_0.pt, run_100.pt and so on.
     """
     config = config or TrainConfig()
     damaged = config.damage_n + config.fragment_n + config.slice_n
@@ -126,6 +155,8 @@ def train(
         raise ValueError(
             "damage_n, fragment_n and slice_n need a sample pool (pool_size > 0) and must leave room for the seed"
         )
+    if snapshots and not checkpoint_path:
+        raise ValueError("snapshots are saved next to the checkpoint, so they need a checkpoint_path")
     device = get_device(device)
     torch.manual_seed(config.seed)
 
@@ -137,7 +168,13 @@ def train(
     seed = make_seed(*target.shape[-2:], device=device)  # (1, channels, H, W)
     pool = seed.repeat(config.pool_size, 1, 1, 1) if config.pool_size else None
 
+    def snapshot(i: int) -> None:
+        if i in snapshots:
+            path = Path(checkpoint_path)
+            save_checkpoint(path.with_name(f"{path.stem}_{i}{path.suffix}"), rule, config, losses)
+
     losses = []
+    snapshot(0)
     start = time.perf_counter()
     for i in range(1, config.iterations + 1):
         if pool is None:
@@ -179,8 +216,21 @@ def train(
                 f"  {time.perf_counter() - start:6.0f}s",
                 flush=True,
             )
-        if checkpoint_path and (i % checkpoint_every == 0 or i == config.iterations):
+        snapshot(i)
+        stop = (
+            config.stop_window > 0
+            and i > config.lr_drop_at
+            and (i - config.lr_drop_at) % config.stop_window == 0
+            and loss_stopped_falling(
+                losses, config.lr_drop_at, config.stop_window, config.stop_patience, config.min_improvement
+            )
+        )
+        if stop:
+            print(f"stopped at iteration {i}: the loss has stopped falling", flush=True)
+        if checkpoint_path and (i % checkpoint_every == 0 or i == config.iterations or stop):
             save_checkpoint(checkpoint_path, rule, config, losses)
+        if stop:
+            break
     return TrainResult(rule, losses, pool)
 
 

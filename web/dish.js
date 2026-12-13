@@ -12,6 +12,31 @@ export const CHANNELS = 16;
 export const ALPHA = 3; // index of the alpha channel
 const GAP = 2; // empty cells between two slots
 
+// slot, body, seed, minSize, maxBodies, minCells: see Dish. Each seed is where the training seed
+// sits relative to the solid part of the trained body.
+export const SHAPES = {
+  planarian: {
+    name: "flatworm",
+    invitation: "Cut the flatworm and each piece grows back into a whole one.",
+    slot: { height: 46, width: 25 },
+    body: { top: 3, left: 3, height: 40, width: 19 },
+    seed: { row: 23, col: 13 },
+    minSize: 60,
+    maxBodies: 18, // more would make the grid, and every step, larger
+    minCells: 50, // about 12% of a worm: smaller pieces often fail to regrow
+  },
+  lizard: {
+    name: "lizard",
+    invitation: "Cut the lizard and see which pieces grow back.",
+    slot: { height: 44, width: 38 },
+    body: { top: 3, left: 5, height: 38, width: 30 },
+    seed: { row: 22, col: 19 },
+    minSize: 60,
+    maxBodies: 9,
+    minCells: 60,
+  },
+};
+
 // Slots in rows on the smallest square grid that holds n of them, rows centred.
 export function arrange(n, { slot, minSize }) {
   let rows = 1;
@@ -105,6 +130,15 @@ export class Dish {
       this.#write(piece.patch, spots[i]);
     });
     return { fromSize, toSize: size, pieces: alive };
+  }
+
+  // Keeps only the body in this slot, alone on a grid of its own. Returns its new slot.
+  keep(slot) {
+    const patch = this.#read(slot);
+    const { size, spots } = arrange(1, this.shape);
+    this.#clearGrid(size, spots);
+    this.#write(patch, spots[0]);
+    return spots[0];
   }
 
   countBodies() {

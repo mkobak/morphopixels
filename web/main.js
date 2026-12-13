@@ -1,44 +1,18 @@
 // Runs a trained neural cellular automaton in the browser.
 //
-// Each CA step is an ONNX model exported by nca/export.py, with two inputs: the state
-// (1, 16, size, size) and the update mask (1, 1, size, size). dish.js holds the state and
-// applies cuts. This file runs the model, draws the two panels and handles the controls.
+// automaton.js loads a rule and runs CA steps with it; dish.js holds the state and applies cuts.
+// This file runs the dish at the top of the page, draws its two panels and handles the controls.
+// explain.js runs the walkthrough below, on a dish of its own.
 
-// The WebAssembly build of ONNX Runtime Web: the smallest build, and it runs in every current browser.
-import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs";
-import { ALPHA, CHANNELS, Dish } from "./dish.js";
+import { caStep, loadRule } from "./automaton.js";
+import { ALPHA, CHANNELS, Dish, SHAPES } from "./dish.js";
+import { Walkthrough, showLearning } from "./explain.js";
 
-const FIRE_RATE = 0.5; // chance that a cell updates in a step, as in training
 const FRAME_BUDGET = 30; // ms of CA steps per frame: a slow device runs fewer steps per second
 const MAX_STEPS_OWED = 8; // ...instead of falling ever further behind
 const SLIDE_TIME = 700; // ms for the pieces to slide apart after a cut
 const ERASER_RADIUS = 4; // cells
 const HIDDEN = CHANNELS - ALPHA - 1;
-
-// slot, body, seed, minSize, maxBodies, minCells: see Dish. Each seed is where the training seed
-// sits relative to the solid part of the trained body.
-const SHAPES = {
-  planarian: {
-    name: "flatworm",
-    invitation: "Cut the flatworm and each piece grows back into a whole one.",
-    slot: { height: 46, width: 25 },
-    body: { top: 3, left: 3, height: 40, width: 19 },
-    seed: { row: 23, col: 13 },
-    minSize: 60,
-    maxBodies: 18, // more would make the grid, and every step, larger
-    minCells: 50, // about 12% of a worm: smaller pieces often fail to regrow
-  },
-  lizard: {
-    name: "lizard",
-    invitation: "Cut the lizard and see which pieces grow back.",
-    slot: { height: 44, width: 38 },
-    body: { top: 3, left: 5, height: 38, width: 30 },
-    seed: { row: 22, col: 19 },
-    minSize: 60,
-    maxBodies: 9,
-    minCells: 60,
-  },
-};
 
 const DESCRIPTIONS = {
   growing:
@@ -50,8 +24,6 @@ const DESCRIPTIONS = {
   regenerating: "Also trained on lizards with discs cut out of them. Large pieces regrow, small ones often don't.",
 };
 
-ort.env.wasm.numThreads = 1; // threads need cross-origin isolation, which GitHub Pages can't turn on
-
 const panels = ["#body", "#memory"].map((id) => document.querySelector(id));
 const status = document.querySelector("#status");
 const pauseButton = document.querySelector("#pause");
@@ -59,7 +31,7 @@ const speedInput = document.querySelector("#speed");
 const chosen = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
 
 let dish = null;
-let model = null; // { session, colours } of the current rule
+let model = null; // the current rule, as loadRule gives it
 let running = true;
 let slide = null; // the pieces of the last cut while they move to their new places
 let stroke = null; // the drag in progress: { tool, from, to }
@@ -75,28 +47,12 @@ const commands = []; // changes to the dish, applied between steps
 // ---- Running the model ----
 
 function loadModel(name) {
-  if (!models.has(name)) {
-    const load = async () => {
-      const response = await fetch(`models/${name}.json`);
-      if (!response.ok) throw new Error(`models/${name}.json: ${response.status}`);
-      const session = await ort.InferenceSession.create(`models/${name}.onnx`, { executionProviders: ["wasm"] });
-      return { session, colours: await response.json() };
-    };
-    models.set(name, load());
-  }
+  if (!models.has(name)) models.set(name, loadRule(name));
   return models.get(name);
 }
 
 async function advance() {
-  const { size } = dish;
-  const mask = new Float32Array(size * size);
-  for (let i = 0; i < mask.length; i++) mask[i] = Math.random() < FIRE_RATE ? 1 : 0;
-  const output = await model.session.run({
-    state: new ort.Tensor("float32", dish.state, [1, CHANNELS, size, size]),
-    update_mask: new ort.Tensor("float32", mask, [1, 1, size, size]),
-  });
-  dish.state = output.next_state.data;
-  dish.contain();
+  await caStep(model, dish);
   stepCount++;
   stepTimes.push(performance.now());
 }
@@ -327,3 +283,5 @@ pauseButton.addEventListener("click", () => {
 await choose();
 applyCommands();
 loop();
+new Walkthrough();
+showLearning();

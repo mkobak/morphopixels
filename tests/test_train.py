@@ -1,5 +1,5 @@
 """Training: gradient normalisation, the sample pool, damage, fragments and slices, short runs that learn,
-reproducibility, checkpoints."""
+reproducibility, checkpoints, snapshots and early stopping."""
 
 import math
 from dataclasses import replace
@@ -9,9 +9,11 @@ import torch
 from torch import nn
 
 from nca.ca import make_seed
+from nca.model import CellRule
 from nca.train import (
     TrainConfig,
     load_checkpoint,
+    loss_stopped_falling,
     normalize_gradients,
     sample_from_pool,
     save_checkpoint,
@@ -187,3 +189,46 @@ def test_training_saves_checkpoints(tmp_path):
           checkpoint_path=path, checkpoint_every=2)
     _, checkpoint = load_checkpoint(path)
     assert len(checkpoint["losses"]) == 5  # the last save happened at the end of the run
+
+
+def test_snapshots_keep_the_rule_at_chosen_iterations(tmp_path):
+    path = tmp_path / "run.pt"
+    train(square_target(), replace(TINY, iterations=6), device="cpu", log_every=0, checkpoint_path=path,
+          snapshots=(0, 4))
+    first, checkpoint = load_checkpoint(tmp_path / "run_0.pt")
+    torch.manual_seed(TINY.seed)
+    fresh = CellRule()
+    for a, b in zip(first.parameters(), fresh.parameters()):
+        assert torch.equal(a, b)  # snapshot 0 is the rule before any update
+    assert checkpoint["losses"] == []
+    _, checkpoint = load_checkpoint(tmp_path / "run_4.pt")
+    assert len(checkpoint["losses"]) == 4
+    assert not (tmp_path / "run_6.pt").exists()
+
+
+def test_snapshots_need_a_checkpoint_path():
+    with pytest.raises(ValueError):
+        train(square_target(), TINY, device="cpu", log_every=0, snapshots=(10,))
+
+
+def test_loss_stopped_falling():
+    falling = [0.9 ** (i // 10) for i in range(100)]  # each block of 10 is 10% below the one before
+    assert not loss_stopped_falling(falling, 0, 10, 3, 0.05)
+    flat = [1.0] * 30 + [0.5] * 40  # better once, after 30, then four blocks without progress
+    assert not loss_stopped_falling(flat[:60], 0, 10, 3, 0.05)  # only two flat blocks since the best
+    assert loss_stopped_falling(flat, 0, 10, 3, 0.05)
+    assert not loss_stopped_falling(flat, 40, 10, 3, 0.05)  # judged from index 40: only three blocks
+    slow = [0.99 ** (i // 10) for i in range(100)]  # 1% better per block: three blocks don't add up to 5%...
+    assert loss_stopped_falling(slow, 0, 10, 3, 0.05)
+    assert not loss_stopped_falling(slow, 0, 10, 3, 0.005)  # ...but each block beats the best by 0.5%
+
+
+def test_training_stops_once_the_loss_stops_falling(tmp_path):
+    # With a learning rate of 0 the untrained rule never changes and the loss stays the same, so training stops
+    # after the drop at 10 plus three blocks of 5 without improvement on the first: 10 + 5 + 3 * 5 = 30.
+    config = replace(TINY, iterations=60, lr=0.0, lr_drop_at=10, stop_window=5, stop_patience=3)
+    path = tmp_path / "run.pt"
+    result = train(square_target(), config, device="cpu", log_every=0, checkpoint_path=path, checkpoint_every=1000)
+    assert len(result.losses) == 30
+    _, checkpoint = load_checkpoint(path)
+    assert len(checkpoint["losses"]) == 30  # saved when it stopped

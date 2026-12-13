@@ -6,13 +6,16 @@ and width. The update mask is an input because random numbers drawn inside an
 ONNX model can't be seeded or controlled from the caller.
 
 A JSON file with the same name goes next to the model. It says how to show the
-12 hidden channels as one colour per cell; see memory_colours().
+12 hidden channels as one colour per cell (see memory_colours()) and holds the
+update network's weights, so that the page can work out one cell's update step
+by step (see network_weights()).
 
 Run from the repo root:
   uv run python -m nca.export checkpoints/regenerating.pt web/models/regenerating.onnx
 """
 
 import argparse
+import base64
 import json
 from pathlib import Path
 
@@ -79,10 +82,29 @@ def memory_colours(x: torch.Tensor) -> dict[str, list]:
     return {"weights": weights.tolist(), "bias": bias.tolist()}
 
 
+def network_weights(rule: CellRule) -> dict[str, str]:
+    """The update network's weights and biases, each as 32-bit floats in little-endian byte order, base64-encoded.
+
+    hidden_weight is (128, 48) and output_weight (16, 128), stored row by row; hidden_bias has 128 values and
+    output_bias 16. The 48 inputs come in threes, one per channel: the channel's own value, its Sobel x
+    (right minus left) and its Sobel y (below minus above), in the order of CellRule.perceive.
+    """
+    hidden, output = rule.update[0], rule.update[2]
+    parts = {
+        "hidden_weight": hidden.weight[:, :, 0, 0],
+        "hidden_bias": hidden.bias,
+        "output_weight": output.weight[:, :, 0, 0],
+        "output_bias": output.bias,
+    }
+    # "<f4" is a little-endian 32-bit float, whatever the machine's own byte order.
+    encode = lambda t: base64.b64encode(t.detach().cpu().numpy().astype("<f4").tobytes()).decode("ascii")
+    return {name: encode(t) for name, t in parts.items()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export one CA step of a trained rule to ONNX.")
     parser.add_argument("checkpoint", type=Path, help="a checkpoint saved by nca.train")
-    parser.add_argument("output", type=Path, help="the .onnx file to write; the colours go to the same name with .json")
+    parser.add_argument("output", type=Path, help="the .onnx file to write; the JSON goes to the same name with .json")
     parser.add_argument("--grow", type=int, default=200, help="steps to grow the shapes that set the memory colours")
     args = parser.parse_args()
 
@@ -90,8 +112,9 @@ def main() -> None:
     export_step(rule, args.output)
     torch.manual_seed(0)
     grown = run(rule.eval(), make_seed(GRID_SIZE, GRID_SIZE, batch=8), args.grow)
-    args.output.with_suffix(".json").write_text(json.dumps(memory_colours(grown)))
-    print(f"wrote {args.output} ({args.output.stat().st_size / 1024:.0f} KB) and its memory colours")
+    extra = {"colours": memory_colours(grown), "network": network_weights(rule)}
+    args.output.with_suffix(".json").write_text(json.dumps(extra))
+    print(f"wrote {args.output} ({args.output.stat().st_size / 1024:.0f} KB) and its memory colours and weights")
 
 
 if __name__ == "__main__":

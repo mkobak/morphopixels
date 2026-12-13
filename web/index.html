@@ -40,7 +40,7 @@
       </fieldset>
 
       <label class="slider">Speed
-        <input id="speed" type="range" min="10" max="240" step="10" value="60">
+        <input id="speed" type="range" min="1" max="100" step="1" value="20">
       </label>
 
       <div class="buttons">
@@ -60,6 +60,66 @@
     </div>
 
     <p id="status" class="status">Loading the model…</p>
+
+    <section id="how" class="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+
+      <h3>One step, seen by one cell</h3>
+      <p class="intro">A worm of its own, running slowly, at a speed of its own. On the left is its body, and next to it one cell with its 8 neighbours, enlarged; click a cell in either to follow that one instead. Cut just below the cell and watch how the cell reacts; pause to go one step at a time.</p>
+
+      <div class="walkthrough">
+        <div class="views">
+          <figure class="overview">
+            <canvas id="overview" aria-label="The body of the followed cell. Click a cell to follow it."></canvas>
+            <figcaption>its body</figcaption>
+          </figure>
+          <figure class="zoom">
+            <canvas id="zoom" aria-label="The followed cell and the cells around it, enlarged. Click a cell to follow it."></canvas>
+            <figcaption><span class="mark"></span> the cell · <span class="mark dashed"></span> what it sees</figcaption>
+          </figure>
+        </div>
+        <div class="walk-step">
+          <div aria-live="polite">
+            <p class="walk-count" id="walk-count"></p>
+            <h4 id="walk-title"></h4>
+            <p id="walk-text"></p>
+          </div>
+          <canvas id="walk-picture"></canvas>
+          <p id="walk-reading" class="walk-reading"></p>
+        </div>
+      </div>
+
+      <div class="walk-controls">
+        <div class="buttons">
+          <button id="walk-back" type="button">Back</button>
+          <button id="walk-next" type="button">Next</button>
+        </div>
+        <div class="walk-dots" id="walk-dots" role="group" aria-label="Parts"></div>
+        <label class="slider walk-speed">Speed
+          <input id="walk-speed" type="range" min="1" max="20" step="1" value="10">
+        </label>
+        <div class="buttons walk-pace">
+          <button id="walk-run" type="button">Pause</button>
+          <button id="walk-step" type="button">One step</button>
+          <button id="walk-cut" type="button">Cut just below the cell</button>
+          <button id="walk-new" type="button">New worm</button>
+        </div>
+      </div>
+      <p id="walk-status" class="walk-status"></p>
+
+      <h3>How the rule learned this</h3>
+      <ol class="learning-steps">
+        <li><strong>Start.</strong> The network's 8,336 weights start random, except the last layer, which starts at zero: every cell proposes no change, so the seed just sits there.</li>
+        <li><strong>Grow and compare.</strong> The rule runs for 64 to 96 steps from the seed. Then every cell's colour and alpha are compared with the target picture, and the loss is their average squared difference.</li>
+        <li><strong>Nudge the weights.</strong> Backpropagation follows every cell's error back through all the steps to the shared weights. One cell's error (too pale here, should be empty there) reaches the weights through that cell and through every cell that affected it along the way. Each weight then moves a little in the direction that lowers the loss.</li>
+        <li><strong>Repeat.</strong> Thousands of times. Results go back into a pool and are grown further later, so the rule learns to keep the worm, not only to reach it. Two in every eight are cut first, so it also learns to regrow.</li>
+      </ol>
+      <figure class="learning">
+        <figcaption><strong>Training</strong> what the rule grows in 96 steps from the seed, after more and more updates</figcaption>
+        <div id="learning-strip" class="learning-strip"></div>
+        <canvas id="learning-loss" aria-label="The training loss, falling over the updates"></canvas>
+      </figure>
+    </section>
 
     <footer>
       <p>A PyTorch reimplementation of <a href="https://distill.pub/2020/growing-ca/">Growing Neural Cellular Automata</a> (Mordvintsev, Randazzo, Niklasson &amp; Levin, Distill, 2020).</p>
