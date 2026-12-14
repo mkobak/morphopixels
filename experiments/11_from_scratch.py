@@ -16,6 +16,9 @@ experiments/figures/:
   11_from_scratch_ghosts.png    where pale cells flash on around uncut worms
   11_from_scratch_regrowth.png  how often a piece regrows a whole worm, by its size
 
+The two-stage rule comes from 08_curved.py and 10_more_training.py. Without its
+checkpoint, the new rule is measured alone and only the loss figure is drawn.
+
 Run from the repo root:
   uv run python experiments/11_from_scratch.py                  # train, then measure
   uv run python experiments/11_from_scratch.py --figures-only   # reuse the saved checkpoint
@@ -70,8 +73,13 @@ def main() -> None:
     losses = trained["losses"]
     print(f"one run from scratch: {len(losses)} iterations, final median loss {np.median(losses[-1000:]):.1e}")
 
+    rules = [rule for rule in RULES.values() if rule[1].exists()]
+    compared = len(rules) == len(RULES)
+    if not compared:
+        print(f"{RULES['two_stages'][1].name} not found: measuring the new rule alone, without the comparison figures")
+
     shape, regrown, where = {}, {}, {}
-    for name, path, _ in RULES.values():
+    for name, path, _ in rules:
         rule, _ = load_checkpoint(path, device)
         rule.eval()
         torch.manual_seed(1)
@@ -98,6 +106,8 @@ def main() -> None:
         losses, CONFIG.lr_drop_at, f"Training stopped by itself after {len(losses):,} iterations",
         FIGURES / "11_from_scratch_loss.png",
     )
+    if not compared:
+        return
     plot_lines(
         shape, "Trained in one run, the worm keeps its shape about three times as closely",
         f"median of {more.LONG_WORMS} worms per rule · loss where the target fits best within {more.FIT} cells,"

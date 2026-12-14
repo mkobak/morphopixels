@@ -45,6 +45,12 @@ def test_memory_colours_follow_the_main_direction_and_spread_evenly():
     weights, bias, levels = (np.array(colours[key]) for key in ("weights", "bias", "levels"))
     assert weights.shape == (3, 12) and bias.shape == (3,) and levels.shape == (3, LEVELS)
     assert (np.diff(levels, axis=1) >= 0).all()
+    # Nearly all the variance lies along the one direction.
+    explained = np.array(colours["explained"])
+    assert explained.shape == (3,) and explained[0] > 0.99 and (np.diff(explained) <= 0).all()
+    # Hidden channel 2 (counting from 0) goes up to 2, channel 5 up to 1, and the others stay near 0.
+    scales = np.array(colours["scales"])
+    assert scales.shape == (12,) and 0.7 * 2 < scales[2] < 2 and 0.7 < scales[5] < 1 and scales[0] < 1e-3
     values = np.einsum("c,chw->hw", weights[0], x[0, 4:].numpy()) + bias[0]
     red = np.interp(values, levels[0], np.linspace(0, 1, LEVELS))
     np.testing.assert_allclose(red[:, [2, 50, 98]].mean(axis=0), [0.02, 0.5, 0.98], atol=0.02)

@@ -6,12 +6,13 @@ and width. The update mask is an input because random numbers drawn inside an
 ONNX model can't be seeded or controlled from the caller.
 
 A JSON file with the same name goes next to the model. It says how to show the
-12 hidden channels as one colour per cell (see memory_colours()) and holds the
+12 hidden channels as one colour per cell, and each on its own (see
+memory_colours()), and holds the
 update network's weights, so that the page can work out one cell's update step
 by step (see network_weights()).
 
 Run from the repo root:
-  uv run python -m nca.export checkpoints/regenerating.pt web/models/regenerating.onnx
+  uv run python -m nca.export checkpoints/worm_scratch.pt web/models/regenerating.onnx
 """
 
 import argparse
@@ -26,9 +27,10 @@ from nca.ca import ALPHA, make_seed, step
 from nca.evaluate import run
 from nca.model import CellRule
 from nca.targets import GRID_SIZE
+from nca.train import load_checkpoint
 
 LEVELS = 33  # values per memory colour that split the cells into 32 equal groups
-from nca.train import load_checkpoint
+WITHIN = 0.9  # a hidden channel shown on its own reaches full colour where this share of solid cells stays within
 
 
 class CAStep(nn.Module):
@@ -73,17 +75,33 @@ def memory_colours(x: torch.Tensor) -> dict[str, list]:
     and a cell's colour is its value's position among them: 0 at the first level, 1
     at the last, in between by straight lines from level to level. Every colour is
     then spread evenly over the cells, even where most cells have similar values
-    and a few stand far out.
+    and a few stand far out. explained holds the share of the hidden values'
+    variance along each of the three directions.
+
+    scales holds one value per hidden channel, for showing each channel on its
+    own around 0: the size of value that WITHIN of the solid cells stay within.
+    A cell at that value or beyond is shown at full colour.
+
+    All of these are fixed once here, so a colour means the same at every step of
+    the page, after cuts too.
     """
     hidden = x[:, ALPHA + 1 :].permute(0, 2, 3, 1)[x[:, ALPHA] > 0.5].cpu()  # (cells, hidden channels)
     mean = hidden.mean(dim=0)
-    directions = torch.linalg.svd(hidden - mean, full_matrices=False).Vh[:3]
+    _, spread, directions = torch.linalg.svd(hidden - mean, full_matrices=False)
+    explained = (spread**2 / (spread**2).sum())[:3]
+    directions = directions[:3]
     # A direction and its opposite are equally good: make the largest weight positive, so exports repeat.
     largest = directions.abs().argmax(dim=1, keepdim=True)
     directions = directions * directions.gather(1, largest).sign()
     values = (hidden - mean) @ directions.T
     levels = values.quantile(torch.linspace(0, 1, LEVELS), dim=0).T  # (3, LEVELS)
-    return {"weights": directions.tolist(), "bias": (-(directions @ mean)).tolist(), "levels": levels.tolist()}
+    return {
+        "weights": directions.tolist(),
+        "bias": (-(directions @ mean)).tolist(),
+        "levels": levels.tolist(),
+        "explained": explained.tolist(),
+        "scales": hidden.abs().quantile(WITHIN, dim=0).tolist(),
+    }
 
 
 def network_weights(rule: CellRule) -> dict[str, str]:

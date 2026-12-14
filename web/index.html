@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MorphoPixels: cut a worm, get two</title>
-  <meta name="description" content="A neural cellular automaton in the browser: slice a pixel flatworm with a knife, watch every piece regrow into a whole worm, and see the memory its cells use to do it.">
+  <meta name="description" content="A neural cellular automaton in the browser: slice a pixel planarian with a knife, watch the pieces regrow into whole worms, and see the memory its cells use to do it.">
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="title.js"></script>
   <script type="module" src="main.js"></script>
 </head>
 <body>
   <main>
     <header>
       <h1>MorphoPixels</h1>
-      <p class="lead">Every pixel is a cell running the same tiny neural network, and sees only its neighbours. <span id="invitation">Cut the flatworm and each piece grows back into a whole one.</span></p>
+      <p class="lead">Every pixel is a cell running the same tiny neural network, and sees only its neighbours. Drag a line across the planarian to cut it, and watch what each piece grows into.</p>
     </header>
 
     <div class="panels">
@@ -21,104 +22,141 @@
         <canvas id="body" aria-label="The cells in their own colours. Drag across a body to cut it."></canvas>
       </figure>
       <figure>
-        <figcaption><strong>Memory</strong> each cell's 12 hidden numbers as one colour (by PCA)</figcaption>
-        <canvas id="memory" aria-label="The hidden state of the same cells, as colours. Drag across a body to cut it."></canvas>
+        <figcaption><strong>Memory</strong> the 12 hidden numbers as one colour (PCA, fixed), and one by one</figcaption>
+        <div class="memory-views" id="memory-views">
+          <div class="memory-pca">
+            <canvas id="memory" aria-label="The hidden state of the same cells, as colours."></canvas>
+            <span aria-hidden="true">PCA</span>
+          </div>
+        </div>
       </figure>
     </div>
 
     <div class="controls">
       <fieldset class="choice">
-        <legend>Shape</legend>
-        <label><input type="radio" name="shape" value="planarian" checked><span>flatworm</span></label>
-        <label><input type="radio" name="shape" value="lizard"><span>lizard</span></label>
+        <legend>Training</legend>
+        <div class="segments">
+          <label><input type="radio" name="rule" value="growing"><span>growing</span></label>
+          <label><input type="radio" name="rule" value="persisting"><span>persisting</span></label>
+          <label><input type="radio" name="rule" value="regenerating" checked><span>regenerating</span></label>
+        </div>
       </fieldset>
 
-      <fieldset class="choice">
-        <legend>Tool</legend>
-        <label><input type="radio" name="tool" value="knife" checked><span>knife</span></label>
-        <label><input type="radio" name="tool" value="eraser"><span>eraser</span></label>
-      </fieldset>
-
-      <label class="slider">Speed
-        <input id="speed" type="range" min="1" max="100" step="1" value="20">
+      <label class="slider">
+        <span class="slider-name">Speed <output aria-hidden="true"></output></span>
+        <span class="slider-track">
+          <span aria-hidden="true">1</span>
+          <input id="speed" type="range" min="1" max="100" step="1" value="20">
+          <span aria-hidden="true">100</span>
+        </span>
       </label>
 
       <div class="buttons">
-        <button id="reset" type="button">Start again</button>
+        <button id="reset" type="button">Restart</button>
         <button id="pause" type="button">Pause</button>
       </div>
     </div>
 
-    <div id="lizard-models" class="controls" hidden>
-      <fieldset class="choice">
-        <legend>Training</legend>
-        <label><input type="radio" name="model" value="growing"><span>growing</span></label>
-        <label><input type="radio" name="model" value="persisting"><span>persisting</span></label>
-        <label><input type="radio" name="model" value="regenerating" checked><span>regenerating</span></label>
-      </fieldset>
-      <p id="description" class="description"></p>
-    </div>
-
+    <p id="description" class="description"></p>
     <p id="status" class="status">Loading the model…</p>
+    <p id="memory-note" class="note"></p>
 
     <section id="how" class="how" aria-labelledby="how-title">
       <h2 id="how-title">How it works</h2>
 
       <h3>One step, seen by one cell</h3>
-      <p class="intro">Every cell repeats the same few steps, over and over. This worm runs slowly, so that you can follow one of its cells. On the left is the whole worm, and next to it the cell and its 8 neighbours, enlarged; click any cell to follow that one instead. The five parts show what the cell does in one step, with its current numbers. To see how it reacts to an injury, cut the worm just below it, and pause to go one step at a time.</p>
+      <p class="intro">Every cell repeats the same few steps, over and over. This worm first grows quickly from its seed, then runs slowly, so that you can follow one of its cells. On the left is the whole worm, and next to it the cell and its 8 neighbours, enlarged; click any cell to follow that one instead. The five tabs show what the cell does in one step, from what it holds to whether it stays alive, with its current numbers. To see how it reacts to an injury, cut the worm just below it, and pause to go one step at a time.</p>
 
       <div class="walkthrough">
-        <div class="views">
-          <figure class="overview">
-            <canvas id="overview" aria-label="The worm of the followed cell. Click a cell to follow it."></canvas>
-            <figcaption>the worm</figcaption>
-          </figure>
-          <figure class="zoom">
-            <canvas id="zoom" aria-label="The followed cell and the cells around it, enlarged. Click a cell to follow it."></canvas>
-            <figcaption><span class="mark"></span> the cell · <span class="mark dashed"></span> what it sees</figcaption>
-          </figure>
-        </div>
-        <div class="walk-step">
-          <div aria-live="polite">
-            <p class="walk-count" id="walk-count"></p>
-            <h4 id="walk-title"></h4>
-            <p id="walk-text"></p>
+        <div class="walk-side">
+          <div class="views">
+            <figure class="overview">
+              <canvas id="overview" aria-label="The worm of the followed cell. Click a cell to follow it."></canvas>
+              <figcaption>the worm</figcaption>
+            </figure>
+            <figure class="zoom">
+              <canvas id="zoom" aria-label="The followed cell and the cells around it, enlarged. Click a cell to follow it."></canvas>
+              <figcaption><span class="mark"></span> the cell · <span class="mark dashed"></span> what it sees</figcaption>
+            </figure>
           </div>
-          <canvas id="walk-picture"></canvas>
-          <p id="walk-reading" class="walk-reading"></p>
+          <div class="walk-controls">
+            <div class="buttons walk-pace">
+              <button id="walk-run" type="button">Pause</button>
+              <button id="walk-step" type="button">One step</button>
+              <button id="walk-cut" class="primary" type="button">Cut just below the cell</button>
+              <button id="walk-new" type="button">New worm</button>
+            </div>
+            <label class="slider walk-speed">
+              <span class="slider-name">Speed <output aria-hidden="true"></output></span>
+              <span class="slider-track">
+                <span aria-hidden="true">1</span>
+                <input id="walk-speed" type="range" min="1" max="20" step="1" value="5">
+                <span aria-hidden="true">20</span>
+              </span>
+            </label>
+            <p id="walk-status" class="walk-status"></p>
+          </div>
+        </div>
+        <div class="walk-parts">
+          <div class="walk-tabs" id="walk-tabs" role="tablist" aria-label="The parts of one step"></div>
+          <div class="walk-step">
+            <div id="walk-panel" role="tabpanel" aria-live="polite">
+              <h4 id="walk-title"></h4>
+              <p id="walk-text"></p>
+            </div>
+            <canvas id="walk-picture"></canvas>
+            <p id="walk-reading" class="walk-reading"></p>
+          </div>
         </div>
       </div>
-
-      <div class="walk-controls">
-        <div class="buttons">
-          <button id="walk-back" type="button">Back</button>
-          <button id="walk-next" type="button">Next</button>
-        </div>
-        <div class="walk-dots" id="walk-dots" role="group" aria-label="Parts"></div>
-        <label class="slider walk-speed">Speed
-          <input id="walk-speed" type="range" min="1" max="20" step="1" value="10">
-        </label>
-        <div class="buttons walk-pace">
-          <button id="walk-run" type="button">Pause</button>
-          <button id="walk-step" type="button">One step</button>
-          <button id="walk-cut" type="button">Cut just below the cell</button>
-          <button id="walk-new" type="button">New worm</button>
-        </div>
-      </div>
-      <p id="walk-status" class="walk-status"></p>
 
       <h3>How the rule learned this</h3>
       <ol class="learning-steps">
         <li><strong>Start.</strong> The network's 8,336 weights start out random, except for the last layer, which starts at zero. So at first every cell proposes no change, and the seed just sits there.</li>
         <li><strong>Grow and compare.</strong> The rule runs for 64 to 96 steps from a single seed cell. Then each cell's colour and alpha are compared with the target picture. The loss is their average squared difference.</li>
-        <li><strong>Nudge the weights.</strong> Backpropagation traces every cell's error back through all the steps to the shared weights. A cell's error, such as too pale here or not empty there, reaches the weights through that cell and through every cell that affected it along the way. Then each weight moves a little in the direction that lowers the loss.</li>
-        <li><strong>Repeat.</strong> That is one round of training, and it is repeated thousands of times. Each round grows 8 worms taken from a pool of 1,024, and puts them back afterwards, so later rounds grow them further. That way the rule learns to keep the worm, not only to reach it. Two of the 8 are cut before they grow on, so it also learns to regrow.</li>
+        <li><strong>Nudge the weights.</strong> Backpropagation traces every cell's error back through all the steps to the shared weights. A cell's error, such as too pale here or not empty there, reaches the weights through that cell and through every cell that affected it along the way. Through so many steps the gradients can grow or shrink enormously, so the gradient of each layer's weights, and of its biases, is scaled to length 1, and the Adam optimiser moves the weights a little in the direction that lowers the loss.</li>
+        <li><strong>Repeat.</strong> That is one round of training, and it is repeated thousands of times. Each round grows 8 worms taken from a pool of 1,024, and puts them back afterwards, so later rounds grow them further. That way the rule learns to keep the worm, not only to reach it. Two of the 8 are cut before they grow on, so it also learns to regrow. The growing rule at the top trained without the pool, and the persisting rule without the cuts.</li>
       </ol>
       <figure class="learning">
         <figcaption><strong>Training</strong> what the rule grows from a seed in 96 steps, after more and more rounds of training</figcaption>
         <div id="learning-strip" class="learning-strip"></div>
         <canvas id="learning-loss" aria-label="The training loss, falling over the rounds of training"></canvas>
       </figure>
+
+      <h3>Technical details</h3>
+      <dl class="specs">
+        <dt>Model</dt>
+        <dd>16 channels per cell: RGBA and 12 hidden. Perception: each channel through three fixed 3×3 filters, identity, Sobel x and Sobel y, so 48 numbers. Update: 48 → 128 with ReLU → 16, as two 1×1 convolutions with 8,336 weights, the last layer starting at zero. Each cell updates with probability 0.5; the alive mask zeroes a cell unless the largest alpha in its 3×3 neighbourhood is above 0.1.</dd>
+        <dt>Training</dt>
+        <dd>PyTorch on an Apple Silicon GPU. Batches of 8 worms from a pool of 1,024, grown for 64 to 96 steps, against a 40-cell-tall target on a 72×72 grid. The loss is the mean squared error of RGBA. Adam with a learning rate of 0.002, then 0.0002 after 2,000 rounds; each rule stops by itself once its loss stops falling. The regenerating rule took 21,000 rounds, runtime of about an hour; the growing and persisting rules took 30,000 and 28,000 rounds, about two and a half hours each while training side by side.</dd>
+        <dt>In the browser</dt>
+        <dd>Each step of the whole grid is one call to <a href="https://onnxruntime.ai/">ONNX Runtime Web</a>, on the CPU through WebAssembly, in one thread: threads need cross-origin isolation, which GitHub Pages can't turn on. The model, exported from PyTorch, holds the perception, the network and the alive mask; the coin flips are drawn in JavaScript and passed in. A step takes about 1.5 ms for one worm on a 60×60 grid and 12 ms for 18 worms on 162×162, so no GPU is needed.</dd>
+      </dl>
+    </section>
+
+    <section id="biology" class="how" aria-labelledby="biology-title">
+      <h2 id="biology-title">Biology and limits</h2>
+      <p class="intro">Planarians are flatworms that regrow whatever they lose. The model was trained to do the same with a picture of one. Some of what it does echoes the real animal, and much of the biology is missing.</p>
+
+      <h3>The real planarian</h3>
+      <ul class="points">
+        <li><strong>Small pieces regrow whole worms.</strong> Thomas Hunt Morgan is often quoted for a piece of 1/279 of a planarian that regrew into a whole, smaller worm (1898).</li>
+        <li><strong>Stem cells make the new tissue.</strong> Adult stem cells called neoblasts are spread through the body, and a single one can make every kind of cell (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3338249/">Wagner, Wang and Reddien, 2011</a>).</li>
+        <li><strong>Cells know where they are.</strong> Muscle cells under the skin express position control genes in patterns that run from head to tail, a map that tells new tissue what to become. After a wound, the patterns change (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4101538/">Witchley and others, 2013</a>).</li>
+        <li><strong>A wound decides early: head or tail.</strong> Wnt/β-catenin signalling makes the choice: with β-catenin knocked down, wounds at the back grow heads (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2755502/">Gurley and others</a>; Petersen and Reddien, both 2008). Blocking gap junctions, the channels between neighbouring cells, with octanol for three days after a cut makes many pieces grow a head at both ends. Cut again in plain water, they regrow two heads again (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2823934/">Oviedo and others, 2010</a>).</li>
+      </ul>
+
+      <h3>What the model shares</h3>
+      <p class="intro">One small rule runs in every cell, and each cell sees only its neighbours. Nothing outside the cells holds the plan of the body. The 12 hidden numbers serve as the cells' memory: they differ from head to tail, and those along a fresh cut change first, within a few steps.</p>
+
+      <h3>What it leaves out</h3>
+      <ul class="points">
+        <li><strong>A fixed grid.</strong> Cells sit on a flat square grid and never move. Growth is an empty square next to living cells switching on: there is no cell division, migration or cell death as a process, and there are no stem cells.</li>
+        <li><strong>No genes.</strong> A cell is 16 numbers, and one learned function of 8,336 weights, the same in every cell, changes them. There is no genome and no gene regulatory network, and the hidden numbers stand for no particular molecule or voltage.</li>
+        <li><strong>A goal given from outside.</strong> The rule was fitted by gradient descent to match one picture, not shaped by evolution, and it knows only the kinds of damage it saw in training.</li>
+        <li><strong>No body physics, no clock.</strong> There are no forces, fluids or nutrients. A step is no fixed span of time, and in each step a random half of the cells update.</li>
+        <li><strong>Small and flat.</strong> A grown worm here is about 400 cells in two dimensions.</li>
+      </ul>
     </section>
 
     <footer>

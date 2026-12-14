@@ -12,29 +12,16 @@ export const CHANNELS = 16;
 export const ALPHA = 3; // index of the alpha channel
 const GAP = 2; // empty cells between two slots
 
-// slot, body, seed, minSize, maxBodies, minCells: see Dish. Each seed is where the training seed
-// sits relative to the solid part of the trained body.
-export const SHAPES = {
-  planarian: {
-    name: "flatworm",
-    invitation: "Cut the flatworm and each piece grows back into a whole one.",
-    slot: { height: 46, width: 25 },
-    body: { top: 3, left: 3, height: 40, width: 19 },
-    seed: { row: 23, col: 13 },
-    minSize: 60,
-    maxBodies: 18, // more would make the grid, and every step, larger
-    minCells: 50, // about 12% of a worm: smaller pieces often fail to regrow
-  },
-  lizard: {
-    name: "lizard",
-    invitation: "Cut the lizard and see which pieces grow back.",
-    slot: { height: 44, width: 38 },
-    body: { top: 3, left: 5, height: 38, width: 30 },
-    seed: { row: 22, col: 19 },
-    minSize: 60,
-    maxBodies: 9,
-    minCells: 60,
-  },
+// The planarian's slot, body and so on: see Dish. The seed is where the training seed sits
+// relative to the solid part of the trained body.
+export const WORM = {
+  name: "planarian",
+  slot: { height: 46, width: 25 },
+  body: { top: 3, left: 3, height: 40, width: 19 },
+  seed: { row: 23, col: 13 },
+  minSize: 60,
+  maxBodies: 18, // more would make the grid, and every step, larger
+  minCells: 10, // a cut that leaves a smaller crumb is only a scratch, which heals
 };
 
 // Slots in rows on the smallest square grid that holds n of them, rows centred.
@@ -85,14 +72,10 @@ export class Dish {
     }
   }
 
-  // Positions are in cell units: (0, 0) is the top-left corner of the grid.
-  erase(x, y, radius) {
-    this.#clear((cx, cy) => Math.hypot(cx - x, cy - y) < radius);
-  }
-
-  // Cut along the straight line between two points. Returns null if no body came apart,
-  // otherwise how the pieces moved: the old and new grid size, and for each piece its
-  // cells, its old and new slot and the direction in which it leaves the cut.
+  // Cut along the straight line between two points, in cell units: (0, 0) is the top-left
+  // corner of the grid. Returns null if no body came apart, otherwise how the pieces moved:
+  // the old and new grid size, and for each piece its cells, its old and new slot and the
+  // direction in which it leaves the cut.
   slice(from, to) {
     const length = Math.hypot(to.x - from.x, to.y - from.y);
     if (length < 2) return null;
@@ -180,7 +163,7 @@ export class Dish {
         x,
       };
     });
-    if (sides.some(({ cells }) => cells < this.shape.minCells)) return null; // a crumb can't regrow
+    if (sides.some(({ cells }) => cells < this.shape.minCells)) return null; // too small a crumb: only a scratch
     // Left piece first. After a cut straight across, the upper piece goes left.
     if (Math.abs(sides[0].x - sides[1].x) < 1) return sides.sort((a, b) => a.push.y - b.push.y);
     return sides.sort((a, b) => a.x - b.x);

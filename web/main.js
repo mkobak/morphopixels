@@ -1,47 +1,61 @@
 // Runs a trained neural cellular automaton in the browser.
 //
 // automaton.js loads a rule and runs CA steps with it; dish.js holds the state and applies cuts.
-// This file runs the dish at the top of the page, draws its two panels and handles the controls.
+// This file runs the dish at the top of the page, draws its panels and handles the knife and the
+// controls.
 // explain.js runs the walkthrough below, on a dish of its own.
 
 import { caStep, loadRule } from "./automaton.js";
-import { ALPHA, CHANNELS, Dish, SHAPES } from "./dish.js";
-import { Walkthrough, showLearning } from "./explain.js";
+import { ALPHA, CHANNELS, Dish, WORM } from "./dish.js";
+import { DIVERGING, Walkthrough, showLearning } from "./explain.js";
 
 const FRAME_BUDGET = 30; // ms of CA steps per frame: a slow device runs fewer steps per second
 const MAX_STEPS_OWED = 8; // ...instead of falling ever further behind
 const SLIDE_TIME = 700; // ms for the pieces to slide apart after a cut
-const ERASER_RADIUS = 4; // cells
 const HIDDEN = CHANNELS - ALPHA - 1;
 
+// The same worm, trained in three ways.
 const DESCRIPTIONS = {
   growing:
-    "Trained only to grow the lizard from one cell in 64 to 96 steps. " +
-    "Nothing told it to stop, so after a few hundred steps the lizard falls apart.",
+    "Trained only to grow the worm from a seed in 64 to 96 steps. Nothing told it to stop there, " +
+    "so it keeps growing into a shapeless mass that only the walls of its slot hold in.",
   persisting:
-    "Also trained to keep the lizard stable over long runs. " +
-    "It heals small cuts, but after large ones it often grows something else.",
-  regenerating: "Also trained on lizards with discs cut out of them. Large pieces regrow, small ones often don't.",
+    "Also trained to keep the worm as it is over long runs, from a pool of its own earlier results, " +
+    "but never cut. It holds the shape best of the three; large pieces often regrow, small ones never.",
+  regenerating:
+    "Also trained on worms with a disc or a slice cut out of them. Pieces regrow into whole worms, " +
+    "except the smallest ones.",
 };
 
-const panels = ["#body", "#memory"].map((id) => document.querySelector(id));
+const body = document.querySelector("#body"); // the knife cuts here
+const tiles = Array.from({ length: HIDDEN }, (_, k) => {
+  const tile = document.createElement("div");
+  tile.className = "channel";
+  tile.setAttribute("aria-hidden", "true"); // the caption and the note below the controls describe them
+  const canvas = document.createElement("canvas");
+  const number = document.createElement("span");
+  number.textContent = k + 1;
+  tile.append(canvas, number);
+  document.querySelector("#memory-views").append(tile);
+  return canvas;
+});
+const views = [body, document.querySelector("#memory"), ...tiles]; // each drawn from its own picture, in order
 const status = document.querySelector("#status");
 const pauseButton = document.querySelector("#pause");
 const speedInput = document.querySelector("#speed");
-const chosen = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
+const chosen = () => document.querySelector('input[name="rule"]:checked').value;
 
 let dish = null;
-let model = null; // the current rule, as loadRule gives it
+let model = null; // the chosen rule, as loadRule gives it
 let running = true;
 let slide = null; // the pieces of the last cut while they move to their new places
-let stroke = null; // the drag in progress: { tool, from, to }
-let hover = null; // pointer position over a panel
+let stroke = null; // the knife's drag in progress: { from, to }
 let everCut = false;
 let stepCount = 0;
 let stepTimes = []; // when recent steps finished, for the steps-per-second display
 let stepsOwed = 0; // steps due at the chosen speed but not yet run
 let lastFrame = performance.now();
-const models = new Map(); // model name -> promise of the loaded model
+const models = new Map(); // rule name -> promise of the loaded rule
 const commands = []; // changes to the dish, applied between steps
 
 // ---- Running the model ----
@@ -95,13 +109,15 @@ const active = () => running && !slide;
 
 // ---- Drawing ----
 
-// Two small canvases, one pixel per cell: the cells' own colours, and their hidden channels as colours.
+// Small canvases, one pixel per cell, one for each view: the cells' own colours, their hidden channels
+// as one colour, and each hidden channel on its own.
 function pictures(state, height, width) {
   const cells = height * width;
-  const images = [new ImageData(width, height), new ImageData(width, height)];
-  const { weights, bias, levels } = model.colours;
+  const images = views.map(() => new ImageData(width, height));
+  const { weights, bias, levels, scales } = model.colours;
   for (let i = 0; i < cells; i++) {
     const alpha = Math.min(Math.max(state[ALPHA * cells + i], 0), 1);
+    const hidden = (k) => state[(ALPHA + 1 + k) * cells + i];
     for (let c = 0; c < 3; c++) {
       // Colours are premultiplied by alpha, so a cell over a white background is rgb + (1 - alpha).
       // Uint8ClampedArray, the type of the image's data, clips values to 0..255.
@@ -109,10 +125,15 @@ function pictures(state, height, width) {
       let value = 1;
       if (alpha > 0) {
         value = bias[c];
-        for (let k = 0; k < HIDDEN; k++) value += weights[c][k] * state[(ALPHA + 1 + k) * cells + i];
+        for (let k = 0; k < HIDDEN; k++) value += weights[c][k] * hidden(k);
         value = position(levels[c], value) * alpha + 1 - alpha;
       }
       images[1].data[4 * i + c] = 255 * value;
+    }
+    for (let k = 0; k < HIDDEN; k++) {
+      const shown = Math.min(Math.max(hidden(k) / scales[k], -1), 1);
+      const colour = RAMP[Math.round((shown + 1) * (RAMP.length - 1) / 2)];
+      for (let c = 0; c < 3; c++) images[2 + k].data[4 * i + c] = colour[c] * alpha + 255 * (1 - alpha);
     }
     for (const image of images) image.data[4 * i + 3] = 255;
   }
@@ -122,6 +143,14 @@ function pictures(state, height, width) {
     return canvas;
   });
 }
+
+// A hidden channel on its own: blue below 0, grey at 0, red above, as 257 colours from -1 to 1.
+const RAMP = Array.from({ length: 257 }, (_, i) => {
+  const x = (i / 256) * (DIVERGING.length - 1);
+  const j = Math.min(Math.floor(x), DIVERGING.length - 2);
+  const [a, b] = [DIVERGING[j], DIVERGING[j + 1]].map((hex) => [1, 3, 5].map((s) => parseInt(hex.slice(s, s + 2), 16)));
+  return a.map((v, c) => v + (x - j) * (b[c] - v));
+});
 
 // Where a value lies among the levels, which split the cells of a grown body into equal groups:
 // 0 at the first level, 1 at the last, in between by straight lines from level to level.
@@ -136,10 +165,10 @@ function position(levels, value) {
 
 function draw() {
   const still = slide ? null : pictures(dish.state, dish.size, dish.size);
-  panels.forEach((panel, p) => {
-    const pixels = Math.round(panel.clientWidth * (window.devicePixelRatio || 1));
-    if (panel.width !== pixels) panel.width = panel.height = pixels;
-    const context = panel.getContext("2d");
+  views.forEach((view, p) => {
+    const pixels = Math.round(view.clientWidth * (window.devicePixelRatio || 1));
+    if (view.width !== pixels) view.width = view.height = pixels;
+    const context = view.getContext("2d");
     context.imageSmoothingEnabled = false; // cells stay sharp squares
     context.globalCompositeOperation = "source-over";
     context.fillStyle = "#ffffff";
@@ -148,7 +177,7 @@ function draw() {
       drawSlide(context, p, pixels);
     } else {
       context.drawImage(still[p], 0, 0, pixels, pixels);
-      drawTool(context, pixels / dish.size);
+      if (view === body) drawKnife(context, pixels / dish.size);
     }
   });
 }
@@ -171,19 +200,16 @@ function drawSlide(context, p, pixels) {
   context.globalCompositeOperation = "source-over";
 }
 
-// The knife's line or the eraser's circle, on both panels.
-// Until the first cut, a dashed line shows where to start.
-function drawTool(context, scale) {
+// The knife's line. Until the first cut, a dashed line shows where to start.
+function drawKnife(context, scale) {
   context.strokeStyle = "#191919";
   context.lineWidth = 1.5 * (window.devicePixelRatio || 1);
   context.setLineDash([]);
   context.beginPath();
-  if (stroke?.tool === "knife") {
+  if (stroke) {
     context.moveTo(stroke.from.x * scale, stroke.from.y * scale);
     context.lineTo(stroke.to.x * scale, stroke.to.y * scale);
-  } else if (chosen("tool") === "eraser" && hover) {
-    context.arc(hover.x * scale, hover.y * scale, ERASER_RADIUS * scale, 0, 2 * Math.PI);
-  } else if (!everCut && !stroke && chosen("tool") === "knife" && stepCount > 120) {
+  } else if (!everCut && stepCount > 120) {
     const middle = dish.size / 2;
     const reach = dish.shape.body.width / 2 + 6;
     context.setLineDash([4, 4].map((length) => length * context.lineWidth));
@@ -208,30 +234,40 @@ function showStatus() {
 
 // ---- Controls ----
 
-function reset(shape) {
-  dish = new Dish(shape);
+function reset() {
+  dish = new Dish(WORM);
   slide = null;
   stroke = null;
   stepCount = 0;
 }
 
+// Loads the chosen rule, then starts again from a seed with it.
 async function choose() {
-  const shape = SHAPES[chosen("shape")];
-  const name = chosen("shape") === "lizard" ? chosen("model") : "planarian";
-  document.querySelector("#lizard-models").hidden = chosen("shape") !== "lizard";
-  document.querySelector("#invitation").textContent = shape.invitation;
-  document.querySelector("#description").textContent = DESCRIPTIONS[name] ?? "";
+  const name = chosen();
+  document.querySelector("#description").textContent = DESCRIPTIONS[name];
   try {
     const loaded = await loadModel(name);
     commands.push(() => {
       model = loaded;
-      reset(shape);
+      reset();
+      describeColours();
     });
   } catch (error) {
     models.delete(name);
     status.textContent = `Could not load the model: ${error.message}`;
     throw error;
   }
+}
+
+function describeColours() {
+  const shares = model.colours.explained.map((share) => Math.round(100 * share));
+  const total = Math.round(100 * model.colours.explained.reduce((sum, share) => sum + share, 0));
+  document.querySelector("#memory-note").textContent =
+    "Memory colours: red, green and blue are the first three principal components of the 12 hidden numbers, " +
+    "fit once on grown worms of this rule and then kept fixed, so a colour means the same at every step and " +
+    `after every cut. Together they explain ${total}% of the hidden numbers' variance (${shares.join("%, ")}%). ` +
+    "The 12 small squares show each hidden number on its own: grey near 0, blue below, red above, at full colour " +
+    "beyond a size that only 1 in 10 cells of a grown worm exceeds.";
 }
 
 // Pointer position in cell units.
@@ -243,53 +279,43 @@ function cellPosition(event) {
   };
 }
 
-// A fast drag moves several cells between two pointer events, so fill the gap.
-function eraseBetween(from, to) {
-  const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (ERASER_RADIUS / 2)));
-  commands.push(() => {
-    for (let i = 1; i <= n; i++) {
-      dish.erase(from.x + (i / n) * (to.x - from.x), from.y + (i / n) * (to.y - from.y), ERASER_RADIUS);
-    }
-  });
-}
+// The knife: a drag across the body panel cuts along a straight line when the pointer is released.
+body.addEventListener("pointerdown", (event) => {
+  if (!dish || slide || event.button !== 0) return;
+  body.setPointerCapture(event.pointerId);
+  const at = cellPosition(event);
+  stroke = { from: at, to: at };
+});
+body.addEventListener("pointermove", (event) => {
+  if (stroke) stroke.to = cellPosition(event);
+});
+body.addEventListener("pointerup", () => {
+  if (stroke) {
+    const { from, to } = stroke;
+    commands.push(() => slice(from, to));
+  }
+  stroke = null;
+});
+body.addEventListener("pointercancel", () => (stroke = null));
 
-for (const panel of panels) {
-  panel.addEventListener("pointerdown", (event) => {
-    if (!dish || slide || event.button !== 0) return;
-    panel.setPointerCapture(event.pointerId);
-    const at = cellPosition(event);
-    stroke = { tool: chosen("tool"), from: at, to: at };
-    if (stroke.tool === "eraser") eraseBetween(at, at);
-  });
-  panel.addEventListener("pointermove", (event) => {
-    if (!dish) return;
-    hover = cellPosition(event);
-    if (!stroke) return;
-    if (stroke.tool === "eraser") {
-      eraseBetween(stroke.from, hover);
-      stroke.from = hover;
-    }
-    stroke.to = hover;
-  });
-  panel.addEventListener("pointerup", () => {
-    if (stroke?.tool === "knife") {
-      const { from, to } = stroke;
-      commands.push(() => slice(from, to));
-    }
-    stroke = null;
-  });
-  panel.addEventListener("pointercancel", () => (stroke = null));
-  panel.addEventListener("pointerleave", () => (hover = null));
-}
-
-for (const input of document.querySelectorAll('input[name="shape"], input[name="model"]')) {
-  input.addEventListener("change", choose);
-}
-document.querySelector("#reset").addEventListener("click", () => commands.push(() => reset(dish.shape)));
+document.querySelector("#reset").addEventListener("click", () => commands.push(reset));
 pauseButton.addEventListener("click", () => {
   running = !running;
   pauseButton.textContent = running ? "Pause" : "Run";
 });
+
+for (const input of document.querySelectorAll('input[name="rule"]')) input.addEventListener("change", choose);
+
+// Every speed slider shows its value next to its name, and tells screen readers the unit.
+for (const input of document.querySelectorAll(".slider input")) {
+  const shown = input.closest(".slider").querySelector("output");
+  const show = () => {
+    shown.textContent = `${input.value} steps/s`;
+    input.setAttribute("aria-valuetext", `${input.value} step${input.value === "1" ? "" : "s"} a second`);
+  };
+  input.addEventListener("input", show);
+  show();
+}
 
 await choose();
 applyCommands();

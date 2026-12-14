@@ -3,7 +3,11 @@
   --secondary: #666666;
   --grid: #e7e7e7;
   --axis: #c2c2c2;
-  --accent: #257de0;
+  --accent: #b8500a;
+  --accent-hover: #9c4408;
+  --surface: #f4f1ed; /* the fill of buttons and other controls */
+  --surface-hover: #ebe5de;
+  --surface-border: #e2dbd2;
   --background: #ffffff;
 }
 
@@ -26,14 +30,31 @@ main {
 }
 
 h1 {
-  margin: 0 0 4px;
+  margin: 0 0 10px;
+  color: var(--accent);
   font-size: 28px;
   font-weight: 600;
+  line-height: 1;
+}
+
+/* The title in pixels from title.js: 9 rows of 5 px, so that every cell and gap falls on whole pixels. */
+h1 svg {
+  display: block;
+  height: 45px;
+  width: auto;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .lead {
   margin: 0 0 24px;
-  max-width: 70ch;
   color: var(--secondary);
 }
 
@@ -45,6 +66,15 @@ h1 {
 
 figure {
   margin: 0;
+}
+
+/* Each panel's caption and view share rows with the other panel's, so that both views start at the
+   same height even when one caption wraps. */
+.panels figure {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
 }
 
 figcaption {
@@ -64,8 +94,40 @@ figcaption strong {
   width: 100%;
   aspect-ratio: 1;
   border: 1px solid var(--axis);
+}
+
+#body {
   touch-action: none; /* dragging on a touch screen cuts instead of scrolling */
   cursor: crosshair;
+}
+
+/* A 4 x 4 grid of squares: the memory as one colour in the top left 2 x 2, and the 12 hidden channels
+   in the squares around it, in reading order. The whole is square, like the body panel beside it. */
+.memory-views {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.memory-pca {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+.memory-pca,
+.channel {
+  position: relative;
+}
+
+/* Each view's name, small, in its top left corner. */
+.memory-views span {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--secondary);
+  pointer-events: none;
 }
 
 .controls {
@@ -74,10 +136,6 @@ figcaption strong {
   align-items: flex-end;
   gap: 14px 24px;
   margin-top: 18px;
-}
-
-.controls[hidden] {
-  display: none;
 }
 
 fieldset {
@@ -92,16 +150,20 @@ legend,
   color: var(--secondary);
 }
 
-.choice {
-  display: flex;
-  flex-wrap: wrap;
-}
-
 .choice legend {
   margin-bottom: 6px;
 }
 
-.choice label {
+/* A segmented control: the options side by side on one track, the chosen one filled. */
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+}
+
+.segments label {
   flex: 1;
 }
 
@@ -112,28 +174,23 @@ legend,
 
 .choice span {
   display: block;
-  padding: 6px 14px;
-  border: 1px solid var(--axis);
-  margin-left: -1px;
+  padding: 5px 14px;
+  color: var(--secondary);
   font-size: 14px;
+  font-weight: 500;
   text-align: center;
   cursor: pointer;
+  transition: background-color 120ms, color 120ms;
 }
 
-.choice label:first-of-type span {
-  margin-left: 0;
-  border-radius: 6px 0 0 6px;
-}
-
-.choice label:last-of-type span {
-  border-radius: 0 6px 6px 0;
+.choice span:hover {
+  color: var(--text);
 }
 
 .choice input:checked + span {
-  position: relative;
-  border-color: var(--accent);
   background: var(--accent);
   color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
 }
 
 .choice input:focus-visible + span,
@@ -144,9 +201,14 @@ input[type="range"]:focus-visible {
 }
 
 .description {
-  flex: 1 1 300px;
-  margin: 0;
+  margin: 14px 0 0;
   font-size: 14px;
+}
+
+.note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--secondary);
 }
 
 .buttons {
@@ -156,19 +218,40 @@ input[type="range"]:focus-visible {
 
 button {
   flex: 1;
-  padding: 7px 12px;
-  border: 1px solid var(--axis);
-  border-radius: 6px;
-  background: var(--background);
+  padding: 7px 14px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 14px;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
 }
 
 button:hover {
-  border-color: var(--secondary);
+  background: var(--surface-hover);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+button.primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 
 .slider {
@@ -178,9 +261,76 @@ button:hover {
   gap: 2px;
 }
 
+.slider:has(input:disabled) {
+  opacity: 0.45;
+}
+
+/* The slider's name on the left, its value on the right; below, its lowest and highest values at the
+   two ends of the track. */
+.slider-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slider output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.slider-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sliders: a thin track and a square thumb, drawn the same in every browser. */
+.slider input:disabled {
+  cursor: default;
+}
+
 .slider input {
-  width: 100%;
-  accent-color: var(--accent);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--surface-border);
+}
+
+.slider input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px; /* centred on the track */
+  border: 0;
+  background: var(--accent);
+  appearance: none;
+}
+
+.slider input::-moz-range-track {
+  height: 4px;
+  background: var(--surface-border);
+}
+
+.slider input::-moz-range-progress {
+  height: 4px;
+  background: var(--accent);
+}
+
+.slider input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
 }
 
 .status {
@@ -191,7 +341,7 @@ button:hover {
 }
 
 .how {
-  margin-top: 48px;
+  margin-top: 56px;
   padding-top: 8px;
   border-top: 1px solid var(--grid);
 }
@@ -203,15 +353,18 @@ button:hover {
 }
 
 .how h3 {
-  margin: 28px 0 6px;
+  margin: 52px 0 8px;
   font-size: 17px;
   font-weight: 600;
 }
 
+.how h2 + h3 {
+  margin-top: 24px;
+}
+
 .how .intro,
 .learning-steps {
-  max-width: 70ch;
-  margin: 0 0 16px;
+  margin: 0 0 22px;
   color: var(--secondary);
 }
 
@@ -220,6 +373,18 @@ button:hover {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 28px;
   align-items: start;
+}
+
+/* The five parts: tabs on top of a box, the chosen tab opening into it. The tabs take the
+   narrow layout below when this column, not the whole screen, is narrow. */
+.walk-parts {
+  container-type: inline-size;
+}
+
+.walk-step {
+  padding: 18px 20px 20px;
+  border: 1px solid var(--axis);
+  border-top: 0;
 }
 
 .views {
@@ -257,10 +422,66 @@ button:hover {
   border: 1.5px dashed var(--secondary);
 }
 
-.walk-count {
-  margin: 0;
-  font-size: 13px;
+/* The line under the tabs is the top edge of the box; the chosen tab, in the box's own white, covers it. */
+.walk-tabs {
+  display: flex;
+  box-shadow: inset 0 -1px 0 var(--axis);
+}
+
+.walk-tabs button {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 6px;
+  padding: 9px 16px 8px;
+  border: 1px solid var(--axis);
+  border-top-width: 3px;
+  border-top-color: var(--surface);
+  border-left-width: 0;
+  background: var(--surface);
   color: var(--secondary);
+}
+
+.walk-tabs button:first-child {
+  border-left-width: 1px;
+}
+
+.walk-tabs button:hover {
+  color: var(--text);
+}
+
+.walk-tabs button:active {
+  transform: none;
+}
+
+.walk-tabs button[aria-selected="true"] {
+  border-top-color: var(--accent);
+  border-bottom-color: var(--background);
+  background: var(--background);
+  color: var(--text);
+}
+
+.walk-tabs .number {
+  font-variant-numeric: tabular-nums;
+}
+
+.walk-tabs button[aria-selected="true"] .number {
+  color: var(--accent);
+}
+
+/* Five tabs in a narrow column: each a fifth of the width, its number above its name. */
+@container (max-width: 520px) {
+  .walk-tabs button {
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    min-width: 0;
+    padding: 6px 2px;
+    font-size: 12px;
+    white-space: normal;
+    text-align: center;
+  }
 }
 
 .walk-step h4 {
@@ -270,7 +491,6 @@ button:hover {
 }
 
 .walk-step p {
-  max-width: 70ch;
   margin: 0 0 12px;
   font-size: 15px;
 }
@@ -287,61 +507,70 @@ button:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Under the worm, as wide as the two views above it: the containment keeps the buttons from widening them. */
 .walk-controls {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 24px;
-  margin-top: 18px;
-}
-
-.walk-dots {
-  display: flex;
-  gap: 6px;
-}
-
-.walk-dots button {
-  flex: none;
-  width: 32px;
-  padding: 5px 0;
-}
-
-.walk-dots button[aria-current="step"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #ffffff;
-}
-
-.walk-speed {
-  flex: 0 1 160px;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  contain: inline-size;
 }
 
 .walk-pace {
-  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.walk-speed {
+  flex: none;
 }
 
 .walk-status {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: 13px;
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
 }
 
-.learning-steps {
+.learning-steps,
+.points {
   padding-left: 22px;
 }
 
-.learning-steps li {
+.points {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.learning-steps li,
+.points li {
   margin-bottom: 8px;
 }
 
-.learning-steps strong {
+.learning-steps strong,
+.points strong {
   color: var(--text);
   font-weight: 600;
 }
 
 .learning {
-  margin-top: 8px;
+  margin-top: 0;
+}
+
+.specs {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 18px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.specs dt {
+  font-weight: 600;
+}
+
+.specs dd {
+  margin: 0;
+  color: var(--secondary);
 }
 
 .learning-strip {
@@ -354,7 +583,6 @@ button:hover {
   margin: 0;
   padding: 4px;
   border: 1px solid transparent;
-  border-radius: 6px;
 }
 
 .learning-strip figure.current {
@@ -382,7 +610,7 @@ button:hover {
 }
 
 footer {
-  margin-top: 40px;
+  margin-top: 56px;
   padding-top: 16px;
   border-top: 1px solid var(--grid);
   font-size: 13px;
@@ -402,10 +630,6 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #memory {
-    touch-action: pan-y; /* up and down scrolls the page past the panels, a stroke to the side still cuts */
-  }
-
   .walkthrough {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -415,12 +639,15 @@ a {
     height: 160px;
   }
 
-  .walk-pace {
-    flex-wrap: wrap;
-    margin-left: 0;
-  }
-
   .learning-strip {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .specs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .walk-step {
+    padding: 14px;
   }
 }
