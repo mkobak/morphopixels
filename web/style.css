@@ -91,9 +91,31 @@ h1 svg {
   outline-offset: -2px;
 }
 
+/* Running text, the same on every tab: grey, with headings, names and terms in the text colour. */
+.page-intro,
+.page .intro,
+.learning-steps,
+.points,
+.walk-step p,
+.example p,
+.specs {
+  font-size: 15px;
+  color: var(--secondary);
+}
+
+.page-intro strong,
+.page .intro strong,
+.learning-steps strong,
+.points strong,
+.walk-step p strong,
+.example strong,
+.specs dt {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .page-intro {
   margin: 0 0 16px;
-  font-size: 15px;
 }
 
 .panels {
@@ -364,7 +386,6 @@ input[type="range"]:focus-visible {
   padding: 12px 16px;
   border-radius: 6px;
   background: var(--surface);
-  font-size: 15px;
 }
 
 .example p {
@@ -602,9 +623,15 @@ button.primary:hover {
 }
 
 .page h3 {
-  margin: 48px 0 8px;
+  margin-top: 32px;
+  margin-bottom: 8px;
   font-size: 17px;
   font-weight: 600;
+}
+
+/* After a chart or the walkthrough, a new part needs more room to stand apart. */
+.page :is(figure, .walkthrough) + h3 {
+  margin-top: 48px;
 }
 
 .page h2 + h3 {
@@ -613,8 +640,30 @@ button.primary:hover {
 
 .page .intro,
 .learning-steps {
-  margin: 0 0 22px;
-  color: var(--secondary);
+  margin-top: 0;
+  margin-bottom: 22px;
+}
+
+/* On the pages of text, lists of points and the details take two columns where there is room: the
+   points in rows, and the entries of the details down one column and then the next. Numbered steps
+   stay in one column, where their order can't be misread. */
+.page > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 8px 40px;
+}
+
+.page > ul > li {
+  margin-bottom: 0;
+}
+
+.page > dl {
+  columns: 300px 2;
+  column-gap: 40px;
+}
+
+.specs > div {
+  break-inside: avoid;
 }
 
 .walkthrough {
@@ -741,7 +790,6 @@ button.primary:hover {
 
 .walk-step p {
   margin: 0 0 12px;
-  font-size: 15px;
 }
 
 #walk-picture {
@@ -786,8 +834,7 @@ button.primary:hover {
 }
 
 .points {
-  margin: 0;
-  color: var(--secondary);
+  margin-block: 0;
 }
 
 .learning-steps li,
@@ -795,31 +842,20 @@ button.primary:hover {
   margin-bottom: 8px;
 }
 
-.learning-steps strong,
-.points strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
 .learning {
   margin-top: 0;
 }
 
 .specs {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 18px;
-  margin: 0;
-  font-size: 14px;
+  margin-block: 0;
 }
 
-.specs dt {
-  font-weight: 600;
+.specs > div {
+  margin-bottom: 16px;
 }
 
 .specs dd {
-  margin: 0;
-  color: var(--secondary);
+  margin: 2px 0 0;
 }
 
 .learning-strip {
@@ -978,10 +1014,6 @@ a {
 
   .learning-strip {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
-  .specs {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .walk-step {
