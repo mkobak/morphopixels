@@ -30,7 +30,7 @@
 
     <div data-pages="perturb">
       <div id="treat-tools">
-      <p class="page-intro">Pick a treatment and click any of the 12 channel tiles to perturb the Regenerating worm (analogous to RNAi knockdown or a signalling blocker), or try one of the preset examples.</p>
+      <p class="page-intro">Pick a treatment and click any of the 12 channel tiles to perturb the Regenerating worm (analogous to RNA interference knockdown or a signalling blocker), or try one of the preset examples.</p>
       <div class="treat-bar">
         <fieldset class="choice">
           <legend>
@@ -38,7 +38,7 @@
             <span class="hint">
               <button type="button" aria-label="About the treatments" aria-describedby="tools-hint">i</button>
               <span class="hint-text" id="tools-hint" role="tooltip">
-                <span><strong>Silence</strong> clamps the channel to 0 in every cell after each step (analogous to RNAi knockdown).</span>
+                <span><strong>Silence</strong> clamps the channel to 0 in every cell after each step (analogous to RNA interference knockdown).</span>
                 <span><strong>Block signal</strong> zeros out the channel&rsquo;s Sobel gradients so cells still read their own value, but cannot sense neighbour differences (analogous to closing gap junctions).</span>
                 <span><strong>Flip</strong> negates the channel&rsquo;s sign once in every cell, then lets the rule recover.</span>
                 <span>Click an active tile again to clear it, or use Wash out to clear all treatments. Each worm gets a full 72×72 slot (up to 4 worms) so perturbed tissue has room to expand.</span>
@@ -208,7 +208,7 @@
       <p class="intro">Benchmarks of all three rules in PyTorch on the un-walled 72×72 training grid (<a href="https://github.com/mkobak/morphopixels/blob/main/experiments/02_measures.py">experiments/02_measures.py</a>). Hover over a chart for values or expand the table below it.</p>
 
       <h3>How long a worm lasts</h3>
-      <p class="intro">Each rule grew 32 uncut worms from seeds for 10,000 steps (~100× the training horizon), scored by full-grid RGBA MSE (an empty grid scores 0.034). At step 96, Growing is closest to the target, but without a replay pool it keeps expanding, passing an empty grid&rsquo;s error by step 600 and diverging. Both pool-trained rules settle by step 200 and hold their shape through step 10,000.</p>
+      <p class="intro">Each rule grew 32 uncut worms from seeds for 10,000 steps (~100× the training horizon), scored by full-grid RGBA mean squared error (MSE; an empty grid scores 0.034). At step 96, Growing is closest to the target, but without a replay pool it keeps expanding, passing an empty grid&rsquo;s error by step 600 and diverging. Both pool-trained rules settle by step 200 and hold their shape through step 10,000.</p>
       <figure class="chart">
         <figcaption><strong>Uncut worms over 10,000 steps</strong> median loss of 32 worms per rule; shaded band shows the interquartile range</figcaption>
         <div class="chart-legend" aria-hidden="true"></div>
@@ -271,7 +271,7 @@
         </div>
         <div>
           <dt>Training</dt>
-          <dd>PyTorch on an Apple Silicon GPU. Each iteration runs 8 worms for 64–96 steps on a 72×72 grid against a 40-cell-tall target (full-grid RGBA MSE), using Adam at a learning rate of 2e-3, dropping to 2e-4 at iteration 2,000. Growing always starts from the seed; Persisting and Regenerating sample from a 1,024-worm replay pool, replacing the worst grid with a seed. Regenerating also damages the two best grids per batch: one loses a random disc (radius 4–14 cells in the central half of the grid), and the second keeps 10%–60% of the body along a random straight cut.</dd>
+          <dd>PyTorch on an Apple Silicon GPU. Each iteration runs 8 worms for 64–96 steps on a 72×72 grid against a 40-cell-tall target (full-grid RGBA mean squared error), using Adam at a learning rate of 2e-3, dropping to 2e-4 at iteration 2,000. Growing always starts from the seed; Persisting and Regenerating sample from a 1,024-worm replay pool, replacing the worst grid with a seed. Regenerating also damages the two best grids per batch: one loses a random disc (radius 4–14 cells in the central half of the grid), and the second keeps 10%–60% of the body along a random straight cut.</dd>
         </div>
         <div>
           <dt>Stopping</dt>
@@ -279,7 +279,7 @@
         </div>
         <div>
           <dt>In the browser</dt>
-          <dd>Each step of the dish is a single-threaded WASM call to <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> on CPU (multi-threading requires cross-origin isolation headers unavailable on GitHub Pages). The dynamic-shape ONNX graph contains perception, update MLP, and alive mask, taking stochastic fire masks and 48 perception gains from JavaScript so Block signal needs no extra models. The Position view is a 12 → 32 ReLU → 1 probe fit on 8 intact worms, explaining 99.4%, 99.4%, and 98.0% of position variance on 8 held-out worms (Regenerating, Persisting, Growing); post-cut and treated outputs are extrapolations. One step takes ~1.5 ms for 1 worm (64×64) and ~9 ms for 8 worms (148×148).</dd>
+          <dd>Each step of the dish is a single-threaded WebAssembly call to <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> on CPU (multi-threading requires cross-origin isolation headers unavailable on GitHub Pages). The dynamic-shape ONNX graph contains perception, update network, and alive mask, taking stochastic fire masks and 48 perception gains from JavaScript so Block signal needs no extra models. The Position view is a 12 → 32 ReLU → 1 probe fit on 8 intact worms, explaining 99.4%, 99.4%, and 98.0% of position variance on 8 held-out worms (Regenerating, Persisting, Growing); post-cut and treated outputs are extrapolations. One step takes ~1.5 ms for 1 worm (64×64) and ~9 ms for 8 worms (148×148).</dd>
         </div>
         <div>
           <dt>The dish</dt>

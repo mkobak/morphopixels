@@ -9,10 +9,10 @@ A PyTorch reimplementation of [Growing Neural Cellular Automata](https://distill
 ## What's on the page
 
 - **Regrow:** drag across the planarian to cut it under three training regimes (*growing*, *persisting*, *regenerating*), alongside a live view of its 12 hidden channels (PCA, decoded head-to-tail position, or per-channel tiles).
-- **Perturb:** silence, signal-block, or sign-flip individual hidden channels across the organism—analogous to RNAi knockdown or gap-junction blockade—to observe overgrowth, head loss, or persistent splitting.
+- **Perturb:** silence, signal-block, or sign-flip individual hidden channels across the organism—analogous to RNA interference knockdown or gap-junction blockade—to observe overgrowth, head loss, or persistent splitting.
 - **How it works:** step-by-step inspector of one cell's perception and update math, plus a training-progression strip.
 - **Experiments:** 10,000-step stability benchmarks, minimum regenerating fragment sizes, and hidden-channel probing and perturbation results.
-- **Technical details & Biology:** model and training specs, WASM runtime notes, and how the model compares to real planarian biology.
+- **Technical details & Biology:** model and training specs, WebAssembly runtime notes, and how the model compares to real planarian biology.
 
 ## Model and training
 
