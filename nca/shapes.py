@@ -1,8 +1,7 @@
-"""Target shapes drawn in code.
+"""The target drawn in code: a planarian flatworm.
 
-Run from the repo root to save the planarians used as targets:
+Run from the repo root to save it:
   uv run python -m nca.shapes data/planarian.png
-  uv run python -m nca.shapes data/planarian_curved.png --curved
 """
 
 import argparse
@@ -29,8 +28,7 @@ PLANARIAN_OUTLINE = [
 # Body colours: (brown along the midline, paler margin, pharynx, falloff). The colour turns from
 # the midline's to the margin's with the distance from the midline to the power of falloff, so a
 # larger falloff keeps more of the body dark.
-BROWN = (np.array([86, 54, 36]), np.array([178, 128, 86]), np.array([214, 176, 136]), 2)
-LIGHT_BROWN = (np.array([96, 60, 40]), np.array([212, 168, 124]), np.array([228, 196, 160]), 1.2)
+BROWN = (np.array([96, 60, 40]), np.array([212, 168, 124]), np.array([228, 196, 160]), 1.2)
 EYE_WHITE = np.array([246, 238, 222])
 EYE_PIGMENT = np.array([20, 16, 14])
 
@@ -39,31 +37,17 @@ def _ellipse(x: np.ndarray, y: np.ndarray, cx: float, cy: float, rx: float, ry: 
     return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
 
 
-def draw_planarian(length: int = 560, aspect: float = 2.8) -> Image.Image:
-    """A planarian flatworm seen from above, head up, as an RGBA image on a transparent background.
-
-    An arrow-shaped head with two eyespots, a brown body that is darker along the
-    midline, a pale pharynx in the middle of the trunk and a blunt tail. The image
-    is length pixels tall and length / aspect pixels wide, and mirror-symmetric.
-    """
-    width = round(length / aspect)
-    along = (np.arange(length) + 0.5)[:, None] / length  # 0 at the head tip, 1 at the tail
-    # from -0.5 at the left edge to 0.5 at the right, written so that mirrored pixels get exactly
-    # opposite values and the drawing comes out exactly symmetric
-    across = (np.arange(width) - (width - 1) / 2)[None, :] / width
-    along, across = np.broadcast_arrays(along, across)
-    return _paint(along, across, np.ones(along.shape, dtype=bool), width / length, BROWN)
-
-
-def draw_curved_planarian(
+def draw_planarian(
     length: int = 560, aspect: float = 2.8, bend: float = 50.0, tilt: float = 15.0, samples: int = 2000
 ) -> Image.Image:
-    """The planarian of draw_planarian() laid along a gently S-shaped midline, in a lighter brown.
+    """A planarian flatworm seen from above, head up, as an RGBA image on a transparent background.
 
-    The midline leaves the head tilt degrees clockwise from straight down. Its direction swings
-    up to bend / 2 degrees to one side, back, and as far to the other side before the tail, which
-    points the same way as the head. length is measured along the midline. The image is cropped
-    to the body.
+    An arrow-shaped head with two eyespots, a brown body that is darker along the midline, a pale
+    pharynx in the middle of the trunk and a blunt tail, laid along a gently S-shaped midline. The
+    midline leaves the head tilt degrees clockwise from straight down. Its direction swings up to
+    bend / 2 degrees to one side, back, and as far to the other side before the tail, which points
+    the same way as the head. length is measured along the midline, and the outline's widths are
+    fractions of length / aspect. The image is cropped to the body.
     """
     width = length / aspect
     s = (np.arange(samples) + 0.5) / samples  # points along the midline, 0 at the head and 1 at the tail
@@ -85,7 +69,7 @@ def draw_curved_planarian(
     ahead = (offset * t).sum(axis=1)  # past the head or the tail is outside the body
     inside = ~(((nearest == 0) & (ahead < 0)) | ((nearest == samples - 1) & (ahead > 0)))
 
-    image = _paint(*(v.reshape(size[1], size[0]) for v in (s[nearest], beside, inside)), 1 / aspect, LIGHT_BROWN)
+    image = _paint(*(v.reshape(size[1], size[0]) for v in (s[nearest], beside, inside)), 1 / aspect, BROWN)
     return image.crop(image.getbbox())
 
 
@@ -123,11 +107,9 @@ def _paint(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Save a planarian drawn in code as a PNG.")
+    parser = argparse.ArgumentParser(description="Save the planarian drawn in code as a PNG.")
     parser.add_argument("output", help="where to save the image")
-    parser.add_argument("--curved", action="store_true", help="the S-shaped worm instead of the straight one")
-    args = parser.parse_args()
-    (draw_curved_planarian() if args.curved else draw_planarian()).save(args.output)
+    draw_planarian().save(parser.parse_args().output)
 
 
 if __name__ == "__main__":

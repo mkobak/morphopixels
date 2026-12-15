@@ -105,58 +105,6 @@ def damage(x: torch.Tensor, masks: torch.Tensor) -> torch.Tensor:
     return x * (1 - masks)
 
 
-def band_masks(height: int, width: int, tops: torch.Tensor, bottoms: torch.Tensor) -> torch.Tensor:
-    """1.0 in the rows from top up to (not including) bottom and 0.0 elsewhere, shape (n, 1, H, W)."""
-    rows = torch.arange(height, device=tops.device).view(1, height, 1)
-    inside = (rows >= tops.view(-1, 1, 1)) & (rows < bottoms.view(-1, 1, 1))
-    return inside.unsqueeze(1).expand(-1, 1, height, width).to(torch.float32)
-
-
-def piece_masks(
-    height: int,
-    width: int,
-    body_top: int,
-    body_bottom: int,
-    pieces: list[tuple[float, float]],
-    device: torch.device | str | None = None,
-) -> torch.Tensor:
-    """Masks that remove everything except one band of the body each, for use with damage().
-
-    The body spans the rows from body_top up to body_bottom. Each (start, end) in
-    pieces gives a band as fractions of the body's length, 0 at body_top and 1 at
-    body_bottom: (0, 0.3) keeps the top three tenths.
-    """
-    length = body_bottom - body_top
-    tops = torch.tensor([body_top + round(start * length) for start, _ in pieces], device=device)
-    bottoms = torch.tensor([body_top + round(end * length) for _, end in pieces], device=device)
-    return 1 - band_masks(height, width, tops, bottoms)
-
-
-def random_fragment_masks(
-    n: int,
-    height: int,
-    width: int,
-    body_top: int,
-    body_bottom: int,
-    min_share: float = 0.1,
-    max_share: float = 0.6,
-    device: torch.device | str | None = None,
-) -> torch.Tensor:
-    """n masks that remove everything except one fragment of a body running down the grid.
-
-    The body spans the rows from body_top up to body_bottom. Each fragment is a band
-    of whole rows, as if the body were cut straight across once or twice, holding
-    min_share to max_share of the body's length. A third of the fragments are head
-    ends, a third tail ends and a third come from the middle. Use with damage().
-    """
-    body = body_bottom - body_top
-    lengths = ((min_share + (max_share - min_share) * torch.rand(n)) * body).round().long().clamp(min=1)
-    middle_tops = body_top + (torch.rand(n) * (body - lengths + 1)).long()
-    kind = torch.randint(3, (n,))  # 0: head end, 1: tail end, 2: from the middle
-    tops = torch.where(kind == 0, body_top, torch.where(kind == 1, body_bottom - lengths, middle_tops))
-    return 1 - band_masks(height, width, tops.to(device), (tops + lengths).to(device))
-
-
 def random_slice_masks(
     n: int,
     body: torch.Tensor,

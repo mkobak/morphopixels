@@ -14,8 +14,7 @@ dist/
 .mypy_cache/
 .ipynb_checkpoints/
 
-# Training outputs stay local. Figures in experiments/ and the exported
-# .onnx models in web/ are committed.
+# Training outputs stay local. The exported models in web/ are committed.
 checkpoints/
 runs/
 

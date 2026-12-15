@@ -1,5 +1,5 @@
 // The Experiments part: measurements of the page's three rules, from models/measures.json, which
-// experiments/13_measures.py writes. Two charts, each with a table of its numbers, and a table of
+// experiments/02_measures.py writes. Two charts, each with a table of its numbers, and a table of
 // what each hidden channel of the regenerating rule holds.
 
 import { VERSION } from "./automaton.js";
@@ -356,7 +356,7 @@ function peak(rows, k) {
 }
 
 // What a worm becomes while one channel is held at 0, from its loss and its size against the target's.
-function silencedOutcome(loss, size, whole) {
+function outcome(loss, size, whole) {
   if (loss === null || loss > 100) return "blows up";
   if (size < 0.05) return "dies";
   if (size > 1.3) return `overgrows, ×${size.toFixed(1)}`;
@@ -367,8 +367,10 @@ function silencedOutcome(loss, size, whole) {
 function channelsTable(table, data, rule) {
   const hidden = data.rules[rule].hidden;
   const { head_piece: headPiece, tail_piece: tailPiece } = hidden.wound;
+  const { silenced, blocked, regrown } = hidden;
   const head = [
-    "channel", "spread", "r with position", "position explains", "cut: head piece", "cut: tail piece", "silenced",
+    "channel", "spread", "r with position", "position explains", "cut: head piece", "cut: tail piece",
+    "silenced", "blocked", "silenced at a cut: head piece", "silenced at a cut: tail piece",
   ];
   const rows = hidden.spread.map((spread, k) => [
     String(k + 1),
@@ -377,9 +379,12 @@ function channelsTable(table, data, rule) {
     percent(hidden.explained[k]),
     peak(headPiece, k),
     peak(tailPiece, k),
-    silencedOutcome(hidden.silenced.loss[k], hidden.silenced.size[k], data.pieces.whole),
+    outcome(silenced.loss[k], silenced.size[k], data.pieces.whole),
+    outcome(blocked.loss[k], blocked.size[k], data.pieces.whole),
+    percent(regrown.head_piece.silenced[k]),
+    percent(regrown.tail_piece.silenced[k]),
   ]);
-  fillTable(table, head, rows, [head.length - 1]);
+  fillTable(table, head, rows, [6, 7]);
 }
 
 // ---- Tables ----

@@ -3,14 +3,10 @@
 Without a pool, every batch starts from the seed and the rule learns to grow the
 target. With a sample pool, batches are drawn from earlier results and written
 back, so the rule also learns to keep the shape stable over long runs. With
-damage, the best grids of each pool batch lose a random disc of cells, so the
-rule also learns to regrow missing parts. With fragments, some grids keep only a
-piece of the body cut straight across, so the rule also learns to rebuild the
-whole body from a piece. With slices, some grids keep one side of a straight cut
-at any angle. With a shift tolerance, the loss forgives a body that grew a few
-cells away from the target's place. With an empty weight above 1, stray cells
-where the target is empty cost more than errors on the body. With a stop window,
-training ends early once the loss stops falling.
+damage, the best grids of each pool batch lose a random disc of cells, and with
+slices, the next best keep one side of a straight cut at any angle, so the rule
+also learns to regrow missing parts. With a stop window, training ends early once
+the loss stops falling.
 """
 
 import copy
@@ -21,11 +17,10 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from nca.ca import ALPHA, damage, make_seed, random_disc_masks, random_fragment_masks, random_slice_masks, step
+from nca.ca import ALPHA, damage, make_seed, random_disc_masks, random_slice_masks, step
 from nca.device import get_device
-from nca.evaluate import shifted_loss
+from nca.evaluate import per_sample_loss
 from nca.model import CellRule
-from nca.targets import body_rows
 
 
 @dataclass
@@ -39,10 +34,7 @@ class TrainConfig:
     fire_rate: float = 0.5  # chance that a cell updates in a step
     pool_size: int = 0  # 0: every batch starts from the seed; >0: draw batches from a sample pool
     damage_n: int = 0  # with a pool: how many grids per batch lose a random disc
-    fragment_n: int = 0  # with a pool: how many grids per batch keep only a fragment of the body
     slice_n: int = 0  # with a pool: how many grids per batch keep one side of a straight cut at any angle
-    shift_tolerance: int = 0  # the loss compares each grid with the target moved by up to this many cells
-    empty_weight: float = 1.0  # the errors of cells that are empty in the target count this many times
     seed: int = 0  # random seed, for reproducible runs
     # Early stopping, after the learning rate drop: the losses are split into blocks of stop_window iterations,
     # and training stops once stop_patience blocks in a row have a median loss no lower than the best block's
@@ -95,38 +87,28 @@ def sample_from_pool(
     target: torch.Tensor,
     seed: torch.Tensor,
     damage_n: int = 0,
-    fragment_n: int = 0,
     slice_n: int = 0,
-    shift_tolerance: int = 0,
-    empty_weight: float = 1.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Draw a batch from the pool, worst first, and replace the worst with a fresh seed.
 
     With damage_n, the damage_n best grids, at the end of the batch, each lose a
-    random disc of cells. With fragment_n, the fragment_n grids before those keep
-    only a fragment of the body: a band of rows, as if cut straight across, which
-    suits a target whose body runs from the top of the grid to the bottom. With
-    slice_n, the slice_n grids before those keep one side of a cut at any angle.
-    The grids are ranked by the loss with the given shift tolerance and empty weight.
+    random disc of cells. With slice_n, the slice_n grids before those keep one
+    side of a straight cut at any angle.
 
     Returns the pool indices and the batch. The batch is a copy (indexing with a
     tensor of indices copies), so changing it does not change the pool.
     """
     idx = torch.randperm(len(pool))[:batch_size].to(pool.device)  # random, without replacement
     x = pool[idx]
-    order = shifted_loss(x, target, shift_tolerance, empty_weight).argsort(descending=True)  # worst first
+    order = per_sample_loss(x, target).argsort(descending=True)  # worst first
     idx, x = idx[order], x[order]
     x[0] = seed[0]  # keeps the rule practising growth from the seed
     if damage_n:
         # The best grids are the closest to finished, so they are the ones with something to repair.
         masks = random_disc_masks(damage_n, *x.shape[-2:], device=x.device)
         x[-damage_n:] = damage(x[-damage_n:], masks)
-    if fragment_n:
-        end = len(x) - damage_n
-        masks = random_fragment_masks(fragment_n, *x.shape[-2:], *body_rows(target), device=x.device)
-        x[end - fragment_n : end] = damage(x[end - fragment_n : end], masks)
     if slice_n:
-        end = len(x) - damage_n - fragment_n
+        end = len(x) - damage_n
         masks = random_slice_masks(slice_n, target[ALPHA] > 0.5)
         x[end - slice_n : end] = damage(x[end - slice_n : end], masks)
     return idx, x
@@ -150,11 +132,9 @@ def train(
     next to the checkpoint: run.pt gives run_0.pt, run_100.pt and so on.
     """
     config = config or TrainConfig()
-    damaged = config.damage_n + config.fragment_n + config.slice_n
+    damaged = config.damage_n + config.slice_n
     if damaged and not (config.pool_size and damaged < config.batch_size):
-        raise ValueError(
-            "damage_n, fragment_n and slice_n need a sample pool (pool_size > 0) and must leave room for the seed"
-        )
+        raise ValueError("damage_n and slice_n need a sample pool (pool_size > 0) and must leave room for the seed")
     if snapshots and not checkpoint_path:
         raise ValueError("snapshots are saved next to the checkpoint, so they need a checkpoint_path")
     device = get_device(device)
@@ -180,23 +160,13 @@ def train(
         if pool is None:
             x = seed.repeat(config.batch_size, 1, 1, 1)
         else:
-            idx, x = sample_from_pool(
-                pool,
-                config.batch_size,
-                target,
-                seed,
-                config.damage_n,
-                config.fragment_n,
-                config.slice_n,
-                config.shift_tolerance,
-                config.empty_weight,
-            )
+            idx, x = sample_from_pool(pool, config.batch_size, target, seed, config.damage_n, config.slice_n)
 
         n_steps = int(torch.randint(config.min_steps, config.max_steps + 1, ()))
         for _ in range(n_steps):
             x = step(x, rule, fire_rate=config.fire_rate)
         # RGBA only; hidden channels are free
-        loss = shifted_loss(x, target, config.shift_tolerance, config.empty_weight).mean()
+        loss = per_sample_loss(x, target).mean()
 
         optimizer.zero_grad()
         loss.backward()  # backpropagation through time, across all n_steps

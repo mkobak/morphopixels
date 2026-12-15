@@ -17,7 +17,7 @@ network's weights, so that the page can work out one cell's update step by step
 (see network_weights()).
 
 Run from the repo root:
-  uv run python -m nca.export checkpoints/worm_scratch.pt web/models/regenerating.onnx
+  uv run python -m nca.export checkpoints/regenerating.pt web/models/regenerating.onnx
 """
 
 import argparse
@@ -37,7 +37,7 @@ from nca.train import load_checkpoint
 LEVELS = 33  # values per memory colour that split the cells into 32 equal groups
 WITHIN = 0.9  # a hidden channel shown on its own reaches full colour where this share of solid cells stays within
 POSITION_UNITS = 32  # hidden units of the network that reads a cell's position along the body
-TARGET = Path("data/planarian_curved.png")  # the target the demo's rules were trained on
+TARGET = Path("data/planarian.png")  # the target the demo's rules were trained on
 
 
 class CAStep(nn.Module):
@@ -117,18 +117,23 @@ def memory_colours(x: torch.Tensor) -> dict[str, list]:
     }
 
 
-def position_readout(x: torch.Tensor, axis: torch.Tensor) -> dict:
+def position_readout(x: torch.Tensor, axis: torch.Tensor, held_out: torch.Tensor | None = None) -> dict:
     """A small network that reads from a cell's 12 hidden channels how far along the body it lies.
 
     x holds grown grids (n, channels, H, W) that lie where the target lies, and axis the target's
     position along the body from body_axis(): 0 at the head end, 1 at the far end, -1 outside. The
     network is fit to the solid cells inside the target's body: 12 inputs, POSITION_UNITS units with a
     ReLU, and one output. Returns its weights and biases, and fit: the share of the positions'
-    variance it explains on those cells. Like the memory colours, it is fit once here and then fixed.
+    variance it explains on the same cells of held_out, other grown grids that it was not fit to, or
+    of x if there are none. Like the memory colours, it is fit once here and then fixed.
     """
-    inside = (x[:, ALPHA] > 0.5) & (axis >= 0)
-    hidden = x[:, ALPHA + 1 :].permute(0, 2, 3, 1)[inside].cpu()  # (cells, hidden channels)
-    position = axis.expand_as(inside)[inside].cpu()
+
+    def cells(grids: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        inside = (grids[:, ALPHA] > 0.5) & (axis >= 0)
+        # (cells, hidden channels), and the cells' positions
+        return grids[:, ALPHA + 1 :].permute(0, 2, 3, 1)[inside].cpu(), axis.expand_as(inside)[inside].cpu()
+
+    hidden, position = cells(x)
     with torch.random.fork_rng():  # the same network on every export, and the caller's random state untouched
         torch.manual_seed(0)
         net = nn.Sequential(nn.Linear(hidden.shape[1], POSITION_UNITS), nn.ReLU(), nn.Linear(POSITION_UNITS, 1))
@@ -138,6 +143,7 @@ def position_readout(x: torch.Tensor, axis: torch.Tensor) -> dict:
         loss = ((net(hidden).squeeze(1) - position) ** 2).mean()
         loss.backward()
         optimiser.step()
+    hidden, position = cells(x if held_out is None else held_out)
     with torch.no_grad():
         error = ((net(hidden).squeeze(1) - position) ** 2).mean()
     return {
@@ -180,11 +186,13 @@ def main() -> None:
     export_step(rule, args.output)
     torch.manual_seed(0)
     grown = run(rule.eval(), make_seed(GRID_SIZE, GRID_SIZE, batch=8), args.grow)
-    position = position_readout(grown, body_axis(load_target(args.target)))
+    others = run(rule, make_seed(GRID_SIZE, GRID_SIZE, batch=8), args.grow)  # to measure the position read-out on
+    position = position_readout(grown, body_axis(load_target(args.target)), held_out=others)
     extra = {"colours": memory_colours(grown), "position": position, "network": network_weights(rule)}
     args.output.with_suffix(".json").write_text(json.dumps(extra))
     print(f"wrote {args.output} ({args.output.stat().st_size / 1024:.0f} KB) and its memory colours and weights")
-    print(f"position along the body, read from the hidden channels: {position['fit']:.1%} of its variance explained")
+    print(f"position along the body, read from the hidden channels: {position['fit']:.1%} of its variance explained"
+          " on 8 other grown worms")
 
 
 if __name__ == "__main__":

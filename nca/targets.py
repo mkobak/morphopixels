@@ -33,27 +33,6 @@ def load_target(path: str | Path, size: int = TARGET_SIZE, grid: int = GRID_SIZE
     return target
 
 
-def crisp(target: torch.Tensor, threshold: float = 0.5) -> torch.Tensor:
-    """A copy of a (4, H, W) target without its soft edge.
-
-    Cells with alpha of at least `threshold` become fully opaque, in their own
-    colour; every other cell becomes empty.
-    """
-    alpha = target[ALPHA]
-    keep = alpha >= threshold
-    out = torch.zeros_like(target)
-    # Colours are premultiplied by alpha; dividing by it gives the colour at full strength.
-    out[:ALPHA] = torch.where(keep, target[:ALPHA] / alpha.clamp(min=threshold), 0.0).clamp(0, 1)
-    out[ALPHA] = keep.to(target.dtype)
-    return out
-
-
-def body_rows(target: torch.Tensor) -> tuple[int, int]:
-    """The first row of a (4, H, W) target with any visible pixel, and the row after its last."""
-    rows = (target[3] > 0).any(dim=1).nonzero().flatten()
-    return int(rows[0]), int(rows[-1]) + 1
-
-
 def body_axis(target: torch.Tensor, threshold: float = 0.5) -> torch.Tensor:
     """How far along the body each cell of a (4, H, W) target lies: 0 at the head end, 1 at the far end.
 

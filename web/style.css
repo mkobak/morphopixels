@@ -57,19 +57,13 @@ h1 svg {
   white-space: nowrap;
 }
 
-.lead {
-  margin: 0 0 18px;
-  color: var(--secondary);
-}
-
-/* The parts of the page, one shown at a time: links in a row, the current one underlined. On a narrow
-   screen the row scrolls sideways. */
+/* The parts of the page, one shown at a time: links in a row, the current one underlined. Where they
+   don't fit in one row, they wrap, so that none is hidden. */
 .tabs {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 0 24px;
   margin-bottom: 20px;
-  overflow-x: auto;
-  scrollbar-width: none;
   box-shadow: inset 0 -1px 0 var(--grid);
 }
 
@@ -95,11 +89,6 @@ h1 svg {
 .tabs a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-
-/* A tab's shorter name, for narrow screens. */
-.short-name {
-  display: none;
 }
 
 .page-intro {
@@ -349,11 +338,6 @@ input[type="range"]:focus-visible {
   outline-offset: 2px;
 }
 
-.description {
-  margin: 14px 0 0;
-  font-size: 14px;
-}
-
 /* The treatments, above the dish: the choice, the wash-out and the examples in one row. */
 .treat-bar {
   display: flex;
@@ -372,6 +356,39 @@ input[type="range"]:focus-visible {
 
 .examples .buttons {
   flex-wrap: wrap;
+}
+
+/* A running example: its name and what it shows, in place of the tools until it is left. */
+.example {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 15px;
+}
+
+.example p {
+  margin: 0;
+}
+
+.example-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+
+.example-progress {
+  font-size: 13px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.example button {
+  flex: none;
+  background: var(--background);
 }
 
 .examples button {
@@ -910,9 +927,13 @@ button.primary:hover {
   text-align: left;
 }
 
+/* Long column names wrap, so that the numbers below set the columns' widths. */
 .data-table thead th {
   font-weight: 600;
   color: var(--secondary);
+  white-space: normal;
+  vertical-align: bottom;
+  min-width: 4.5em;
 }
 
 .data-table tbody th {
@@ -936,19 +957,8 @@ a {
 }
 
 @media (max-width: 480px) {
-  /* The six tabs don't fit in one row on a phone: they wrap, so that none is hidden. */
   .tabs {
-    flex-wrap: wrap;
     gap: 0 16px;
-    overflow-x: visible;
-  }
-
-  .long-name {
-    display: none;
-  }
-
-  .short-name {
-    display: inline;
   }
 }
 

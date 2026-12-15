@@ -120,3 +120,18 @@ def test_network_weights_give_one_cells_update(random_rule):
     with torch.no_grad():
         expected = random_rule(x)[0, :, row, col].numpy()
     np.testing.assert_allclose(change, expected, rtol=1e-4, atol=1e-5)
+
+
+def test_position_readout_is_measured_on_the_held_out_grids():
+    # The same body; the held-out grids have their hidden channels scrambled, so the read-out fit to
+    # the first grids explains little of the position there.
+    target = torch.zeros(4, 34, 8)
+    target[3, 2:32, 2:6] = 1
+    axis = body_axis(target)
+    x = torch.zeros(3, 16, 34, 8)
+    x[:, 3] = target[3]
+    x[:, 6] = (2 * axis.clamp(min=0) - 1) * target[3]
+    scrambled = x.clone()
+    scrambled[:, 6] = scrambled[:, 6].flip(1)
+    assert position_readout(x, axis)["fit"] > 0.98
+    assert position_readout(x, axis, held_out=scrambled)["fit"] < 0

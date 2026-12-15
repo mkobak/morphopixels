@@ -1,10 +1,11 @@
 // Runs a trained neural cellular automaton in the browser.
 //
 // automaton.js loads a rule and runs CA steps with it; dish.js holds the state and applies cuts.
-// This file shows one part of the page at a time, and runs the demos of the Cut and Treat parts: it
-// draws the panels and handles the knife, the treatments and the controls. The two parts share the
-// panels and the controls, but each has a demo of its own, which waits as it was while the other is
-// shown. explain.js runs the walkthrough of How it works, and measures.js draws the Experiments part.
+// This file shows one part of the page at a time, and runs the demos of the Regrow and Perturb parts:
+// it draws the panels and handles the knife, the treatments, the examples and the controls. The two
+// parts share the panels and the controls, but each has a demo of its own, which waits as it was while
+// the other is shown. explain.js runs the walkthrough of How it works, and measures.js draws the
+// Experiments part.
 
 import { SENSE_ALL, caStep, loadRule } from "./automaton.js";
 import { ALPHA, CHANNELS, Dish, OPEN_WORM, WORM } from "./dish.js";
@@ -19,51 +20,41 @@ const HIDDEN = CHANNELS - ALPHA - 1;
 const GROW_SPEED = 100; // steps per second while an example's worm grows from its seed
 const LIMIT = 100; // a value this large means the cells have left everything the rule was trained on
 
-// The same worm, trained in three ways.
-const DESCRIPTIONS = {
-  growing:
-    "Trained only to grow the worm from a seed in 64 to 96 steps. Nothing told it to stop there, " +
-    "so it keeps growing into a shapeless mass that only the walls of its slot hold in.",
-  persisting:
-    "Also trained to keep the worm as it is over long runs, from a pool of its own earlier results, " +
-    "but never cut. It holds the shape best of the three. Large pieces regrow, but often around " +
-    "themselves, away from where the worm was; small pieces of either end die.",
-  regenerating:
-    "Also trained on worms with a disc or a slice cut out of them. Pieces regrow into whole worms, " +
-    "except the smallest ones.",
-};
-
 const BADGES = { silence: "silenced", block: "blocked", flip: "flipped" }; // a treated channel's label
 
-// One-click examples with the regenerating rule: a worm grows from the seed, gets the treatments at
-// step EXAMPLE_START, as [channel, treatment], and is washed out `washAfter` steps later.
+// Examples of the Perturb part, each on a new worm of its own: the worm grows from the seed, gets the
+// treatments at step EXAMPLE_START, as [channel, treatment], is washed out `washAfter` steps later,
+// and is watched for `watchAfter` steps more, after which it pauses. Until the example is left,
+// nothing else can change its worm.
 const EXAMPLE_START = 200;
 const EXAMPLES = [
   {
     name: "Lose the head",
     treat: [[9, "silence"]],
     washAfter: 400,
+    watchAfter: 600,
     note:
-      "Lose the head: channel 9 is silenced in a grown worm for 400 steps. The head fades and the body " +
-      "stretches; after the wash-out, the head grows back. Now and then the stretched tail end grows a " +
-      "second worm as well.",
+      "Channel 9 is silenced in a grown worm for 400 steps. The head fades and the body stretches; after " +
+      "the wash-out, the head grows back. Now and then the stretched tail end grows a second worm as well.",
   },
   {
     name: "Two worms from one",
     treat: [[3, "block"]],
     washAfter: 200,
+    watchAfter: 600,
     note:
-      "Two worms from one: channel 3's signal is blocked for 200 steps. Usually the worm splits into two " +
-      "side by side, which stay two after the wash-out: the change outlasts the treatment, as the second " +
-      "head of a planarian treated with octanol does. Cells update at random, so no two runs are the same.",
+      "Channel 3's signal is blocked for 200 steps. Usually the worm splits into two side by side, which " +
+      "stay two after the wash-out: the change outlasts the treatment, as the second head of a planarian " +
+      "treated with octanol does. Cells update at random, so no two runs are the same.",
   },
   {
     name: "Overgrowth",
     treat: [[4, "silence"]],
     washAfter: 400,
+    watchAfter: 600,
     note:
-      "Overgrowth: channel 4 is silenced for 400 steps, and the tissue grows until it fills its slot. " +
-      "After the wash-out, the mass breaks up into many small worms.",
+      "Channel 4 is silenced for 400 steps, and the tissue grows until it fills its slot. After the " +
+      "wash-out, the mass breaks up into many small worms.",
   },
 ];
 
@@ -92,14 +83,15 @@ const memory = document.querySelector("#memory");
 // Each drawn from its own picture, in order: the body, the large memory square, the 12 channels.
 const views = [body, memory, ...tiles.map((tile) => tile.querySelector("canvas"))];
 const status = document.querySelector("#status");
-const description = document.querySelector("#description");
+const resetButton = document.querySelector("#reset");
 const pauseButton = document.querySelector("#pause");
 const speedInput = document.querySelector("#speed");
 const washButton = document.querySelector("#wash");
 const ruleInputs = document.querySelectorAll('input[name="rule"]');
 const viewButtons = document.querySelectorAll(".view-switch button");
-const treatNote = document.querySelector("#treat-note"); // how to treat, or what the running example does
-const TREAT_HOW = treatNote.textContent;
+const treatTools = document.querySelector("#treat-tools"); // shown unless an example runs...
+const exampleBox = document.querySelector("#example"); // ...and this while one does
+const exampleProgress = document.querySelector("#example-progress");
 const chosenTool = () => document.querySelector('input[name="tool"]:checked').value;
 
 let page = null; // the part of the page shown: one of PAGES
@@ -110,11 +102,12 @@ const models = new Map(); // rule name -> promise of the loaded rule
 
 // Everything one demo holds: its dish and rule, its settings and its treatments.
 function newDemo(name) {
-  const treating = name === "treat";
+  const treating = name === "perturb";
   return {
-    treating, // treatment mode: open slots, and the channel squares treat their channels
+    treating, // treatment mode: open slots, the regenerating rule, and squares that treat their channels
     shape: treating ? OPEN_WORM : WORM,
-    rule: Array.from(ruleInputs).find((input) => input.defaultChecked).value, // the chosen rule's name...
+    // the chosen rule's name...
+    rule: treating ? "regenerating" : Array.from(ruleInputs).find((input) => input.defaultChecked).value,
     model: null, // ...and the rule, as loadRule gives it, once loaded
     dish: null,
     speed: Number(speedInput.defaultValue), // steps per second
@@ -134,7 +127,9 @@ function newDemo(name) {
     blownUp: false,
     fastUntil: 0, // steps up to this one run at GROW_SPEED
     schedule: [], // an example's later changes: { at: step, run }, in order
-    note: TREAT_HOW, // the text above the Treat dish: how to treat, or what the running example does
+    example: null, // the example running, if one is...
+    exampleEnd: 0, // ...the step at which it pauses...
+    before: null, // ...and what the demo was before it began, to go back to
   };
 }
 
@@ -149,16 +144,12 @@ function useDemo(name) {
   demos[name] ??= newDemo(name);
   demo = demos[name];
   for (const input of ruleInputs) input.checked = input.value === demo.rule;
-  description.textContent = DESCRIPTIONS[demo.rule];
   speedInput.value = demo.speed;
   showSliderValue(speedInput);
-  pauseButton.textContent = demo.running ? "Pause" : "Run";
+  setRunning(demo.running);
   memoryViews.classList.toggle("treating", demo.treating);
-  for (const tile of tiles) {
-    tile.disabled = !demo.treating;
-    tile.toggleAttribute("aria-hidden", !demo.treating);
-  }
-  treatNote.textContent = demo.note;
+  for (const tile of tiles) tile.toggleAttribute("aria-hidden", !demo.treating);
+  showExample();
   showTreatments();
   describeMemory();
   if (fresh) {
@@ -296,29 +287,65 @@ function showTreatments() {
   washButton.disabled = !demo.treatments.some(Boolean);
 }
 
-// The text above the Treat dish.
-function setNote(text) {
-  demo.note = text;
-  if (demo.treating) treatNote.textContent = text;
-}
+// ---- Examples ----
 
 async function runExample(example) {
   const shown = demo;
-  shown.rule = "regenerating";
-  for (const input of ruleInputs) input.checked = input.value === shown.rule;
-  description.textContent = DESCRIPTIONS[shown.rule];
   const loaded = await loadModel(shown.rule);
   shown.commands.push(() => {
+    if (demo.example) return;
+    const { dish, stepCount, treatments, gains, treatedFrom, washedAt, blownUp, running } = demo;
+    demo.before = { dish, stepCount, treatments: treatments.slice(), gains, treatedFrom, washedAt, blownUp, running };
     demo.model = loaded;
-    describeMemory();
-    washOut();
+    demo.treatments = new Array(HIDDEN).fill(null);
+    demo.gains = SENSE_ALL;
+    demo.treatedFrom = null;
     reset();
-    setNote(example.note);
     demo.fastUntil = EXAMPLE_START;
+    const wash = EXAMPLE_START + example.washAfter;
     const start = () => example.treat.forEach(([k, kind]) => setTreatment(k - 1, kind));
-    demo.schedule.push({ at: EXAMPLE_START, run: start });
-    demo.schedule.push({ at: EXAMPLE_START + example.washAfter, run: washOut });
+    demo.schedule.push({ at: EXAMPLE_START, run: start }, { at: wash, run: washOut });
+    demo.schedule.push({ at: wash + example.watchAfter, run: () => setRunning(false) });
+    demo.example = example;
+    demo.exampleEnd = wash + example.watchAfter;
+    setRunning(true);
+    showExample();
   });
+}
+
+// Back to the worm and the treatments the demo had before the example began.
+function leaveExample() {
+  const { before } = demo;
+  if (!before) return;
+  Object.assign(demo, before, { example: null, before: null, slide: null, stroke: null });
+  demo.schedule.length = 0;
+  demo.fastUntil = 0;
+  setRunning(before.running);
+  showTreatments();
+  showExample();
+}
+
+// While an example runs, its text takes the place of the tools, and only the speed, the pause button
+// and the memory view can be changed.
+function showExample() {
+  const { example } = demo;
+  treatTools.hidden = Boolean(example);
+  exampleBox.hidden = !example;
+  resetButton.disabled = Boolean(example);
+  for (const tile of tiles) tile.disabled = !demo.treating || Boolean(example);
+  if (!example) return;
+  document.querySelector("#example-name").textContent = example.name;
+  document.querySelector("#example-note").textContent = example.note;
+  showProgress();
+}
+
+function showProgress() {
+  const { stepCount, exampleEnd } = demo;
+  const text =
+    stepCount < exampleEnd
+      ? `Step ${stepCount.toLocaleString("en")} of ${exampleEnd.toLocaleString("en")}`
+      : "The example is over, and paused.";
+  if (exampleProgress.textContent !== text) exampleProgress.textContent = text;
 }
 
 // ---- Drawing ----
@@ -468,6 +495,7 @@ function showStatus() {
   // While treating, one slot can hold several worms, so the count of slots would mislead.
   const shown = demo.treating ? (full ? "the dish is full · " : "") : `${count} · `;
   let text = `${shown}step ${stepCount} · ${pace}`;
+  if (demo.example) showProgress();
   if (stepCount < demo.fastUntil) text += ", growing quickly from the seed";
   if (demo.treatedFrom !== null) {
     const treated = treatments
@@ -489,8 +517,8 @@ function showStatus() {
 
 // One part of the page is shown at a time, named in the address after the #, so that a link can lead
 // to it. A demo runs only while its part is shown.
-const PAGES = ["cut", "treat", "how", "experiments", "details", "biology"];
-const demoShown = () => page === "cut" || page === "treat";
+const PAGES = ["regrow", "perturb", "how", "experiments", "details", "biology"];
+const demoShown = () => page === "regrow" || page === "perturb";
 
 function showPage() {
   const name = location.hash.slice(1);
@@ -514,7 +542,6 @@ function reset() {
   demo.blownUp = false;
   demo.schedule.length = 0;
   demo.fastUntil = 0;
-  setNote(TREAT_HOW);
   if (demo.treatedFrom !== null) demo.treatedFrom = 0;
   demo.washedAt = null;
   silence();
@@ -524,7 +551,6 @@ function reset() {
 async function choose() {
   const shown = demo;
   const name = shown.rule;
-  description.textContent = DESCRIPTIONS[name];
   try {
     const loaded = await loadModel(name);
     shown.commands.push(() => {
@@ -540,10 +566,6 @@ async function choose() {
   }
 }
 
-const CAPTIONS = {
-  pca: "the 12 hidden numbers as one colour, and one by one",
-  position: "where the 12 hidden numbers place each cell along the body, and the numbers one by one",
-};
 const LABELS = {
   pca: "The hidden state of the same cells, as colours.",
   position: "Where each cell's hidden state places it along the body, from head to tail, as colours.",
@@ -552,26 +574,23 @@ const LABELS = {
 function describeMemory() {
   const { view, model } = demo;
   for (const button of viewButtons) button.setAttribute("aria-pressed", String(button.dataset.view === view));
-  document.querySelector("#memory-caption").textContent = CAPTIONS[view];
   memory.setAttribute("aria-label", LABELS[view]);
   document.querySelector(".position-key").hidden = view !== "position";
   if (!model) return;
   const shares = model.colours.explained.map((share) => Math.round(100 * share));
   const total = Math.round(100 * model.colours.explained.reduce((sum, share) => sum + share, 0));
   const fit = (100 * model.position.fit).toFixed(1);
-  const big = {
-    pca:
-      "In the large square, red, green and blue are the first three principal components (PCA) of the 12 " +
-      "hidden numbers, fit once on grown worms of this rule and then kept fixed, so a colour means the same " +
-      `at every step and after every cut. Together they explain ${total}% of the hidden numbers' variance ` +
-      `(${shares.join("%, ")}%).`,
-    position:
-      "In the large square, a small network, fit once on grown worms of this rule and then kept fixed, " +
-      "reads from a cell's 12 hidden numbers how far along the body it lies: blue at the head end, grey in " +
-      `the middle, red at the tail end. On grown worms it explains ${fit}% of the variance of the true ` +
-      "position. It shows what the numbers hold, not whether the rule makes use of it.",
-  };
-  document.querySelector("#memory-big-hint").textContent = big[view];
+  document.querySelector("#memory-pca-hint").textContent =
+    "colours the large square by the first three principal components of the 12 hidden numbers, as red, " +
+    "green and blue. They are fit once on grown worms of this rule and then kept fixed, so a colour means " +
+    `the same at every step and after every cut. Together they explain ${total}% of the hidden numbers' ` +
+    `variance (${shares.join("%, ")}%).`;
+  document.querySelector("#memory-position-hint").textContent =
+    "colours it by where along the body the cell's 12 hidden numbers place it: blue at the head end, grey " +
+    "in the middle, red at the tail end. A small network, fit once on 8 grown worms of this rule and then " +
+    `kept fixed, reads the position from the numbers. On other grown worms, it explains ${fit}% of the ` +
+    "position's variance. It learned only from intact worms, so after a cut or a treatment, its colours are " +
+    "an extrapolation: they show what the numbers hold, not whether the rule makes use of it.";
 }
 
 // Pointer position in cell units.
@@ -585,7 +604,7 @@ function cellPosition(event) {
 
 // The knife: a drag across the body panel cuts along a straight line when the pointer is released.
 body.addEventListener("pointerdown", (event) => {
-  if (!demo?.dish || demo.slide || event.button !== 0) return;
+  if (!demo?.dish || demo.slide || demo.example || event.button !== 0) return;
   body.setPointerCapture(event.pointerId);
   const at = cellPosition(event);
   demo.stroke = { from: at, to: at };
@@ -603,11 +622,9 @@ body.addEventListener("pointercancel", () => {
   if (demo) demo.stroke = null;
 });
 
-document.querySelector("#reset").addEventListener("click", () => demo.commands.push(reset));
-pauseButton.addEventListener("click", () => {
-  demo.running = !demo.running;
-  pauseButton.textContent = demo.running ? "Pause" : "Run";
-});
+resetButton.addEventListener("click", () => demo.commands.push(reset));
+pauseButton.addEventListener("click", () => setRunning(!demo.running));
+document.querySelector("#leave-example").addEventListener("click", () => demo.commands.push(leaveExample));
 washButton.addEventListener("click", () => demo.commands.push(washOut));
 speedInput.addEventListener("input", () => (demo.speed = Number(speedInput.value)));
 
@@ -631,6 +648,11 @@ for (const example of EXAMPLES) {
   button.textContent = example.name;
   button.addEventListener("click", () => runExample(example));
   document.querySelector("#example-buttons").append(button);
+}
+
+function setRunning(running) {
+  demo.running = running;
+  pauseButton.textContent = running ? "Pause" : "Run";
 }
 
 // Every speed slider shows its value next to its name, and tells screen readers the unit.

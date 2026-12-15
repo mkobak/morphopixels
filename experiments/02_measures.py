@@ -1,7 +1,7 @@
 """Long runs, the smallest piece that regrows, and what the hidden channels hold, for the page's three rules.
 
-The three rules of 12_three_setups.py, which the page runs, measured on the 72x72
-grid they trained on:
+The three rules of 01_train.py, which the page runs, measured on the 72x72 grid
+they trained on:
   long runs  the loss (mean squared error of RGBA against the target) of uncut worms
              grown from the seed, over 10,000 steps
   pieces     how often a piece cut straight across the body regrows a whole worm within
@@ -10,14 +10,15 @@ grid they trained on:
              the tail end; and how far the whole worms grew from where the worm was
   hidden     for each of the 12 hidden channels of grown worms: how much it varies,
              how closely it follows the position along the body, how it changes next
-             to a fresh cut, in head pieces and in tail pieces, and what the worm
-             becomes while the channel is held at 0
-About 10 minutes on an M5 Pro GPU. Writes web/models/measures.json, which the page's
-Experiments part draws; no figures.
+             to a fresh cut, in head pieces and in tail pieces, what the worm becomes
+             while the channel is held at 0 or its signal is blocked, and how often
+             halves of a cut worm regrow while the channel is held at 0
+About 10 minutes on an Apple Silicon GPU. Writes web/models/measures.json, which the
+page's Experiments part draws.
 
-Run from the repo root (needs the checkpoints of 11_from_scratch.py and 12_three_setups.py):
-  uv run python experiments/13_measures.py
-  uv run python experiments/13_measures.py --quick   # fewer worms and steps, to try the script; writes nothing
+Run from the repo root, after 01_train.py:
+  uv run python experiments/02_measures.py
+  uv run python experiments/02_measures.py --quick   # fewer worms and steps, to try the script; writes nothing
 """
 
 import argparse
@@ -36,12 +37,12 @@ from nca.targets import GRID_SIZE, body_axis, load_target
 from nca.train import load_checkpoint
 
 ROOT = Path(__file__).parents[1]
-TARGET = ROOT / "data" / "planarian_curved.png"
+TARGET = ROOT / "data" / "planarian.png"
 OUTPUT = ROOT / "web" / "models" / "measures.json"
 RULES = {
-    "growing": ROOT / "checkpoints" / "worm_growing.pt",
-    "persisting": ROOT / "checkpoints" / "worm_persisting.pt",
-    "regenerating": ROOT / "checkpoints" / "worm_scratch.pt",
+    "growing": ROOT / "checkpoints" / "growing.pt",
+    "persisting": ROOT / "checkpoints" / "persisting.pt",
+    "regenerating": ROOT / "checkpoints" / "regenerating.pt",
 }
 HIDDEN = 12
 GROWN_AT = 300  # worms are fully grown and stable by then
@@ -62,7 +63,7 @@ CHANNEL_WORMS = 32
 WOUND_STEPS = 60  # steps after a cut over which the cells next to it are watched
 WOUND_REACH, CALM_REACH = 2, 8  # next to the cut: within 2 cells of a removed cell; away from it: beyond 8
 POSITION_BINS = 10  # equal stretches along the body, for how much of a channel the position explains
-SILENCE_STEPS = 400
+SILENCE_STEPS = 400  # steps of a treatment, of a whole worm or of the halves of a cut one
 
 
 def body_cells(target: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -187,6 +188,26 @@ def pieces(rule, target: torch.Tensor, grown: torch.Tensor, shares: list[float],
     return result
 
 
+def treated(rule, x: torch.Tensor, steps: int, silence: int | None = None, block: int | None = None) -> torch.Tensor:
+    """x after `steps` steps with hidden channel `silence` held at 0 in every cell, or with the signal of
+    hidden channel `block` blocked: cells still read their own value of it, but no longer sense how their
+    neighbours' values differ from it, as the page's treatments do."""
+    sensing = rule
+    if block is not None:
+        gains = torch.ones(1, 3 * rule.channels, 1, 1, device=x.device)
+        first = 3 * (ALPHA + 1 + block)  # the channel's identity, Sobel x and Sobel y, in that order
+        gains[:, first + 1 : first + 3] = 0
+        sensing = lambda y: rule.update(rule.perceive(y) * gains)  # noqa: E731
+    x = x.clone()
+    for _ in range(steps):
+        if silence is not None:
+            x[:, ALPHA + 1 + silence] = 0
+        x = step(x, sensing)
+    if silence is not None:
+        x[:, ALPHA + 1 + silence] = 0
+    return x
+
+
 @torch.no_grad()
 def hidden_channels(rule, target: torch.Tensor, worms: int, wound_steps: int, silence_steps: int) -> dict:
     """What each hidden channel of grown worms holds, and what it does.
@@ -196,13 +217,18 @@ def hidden_channels(rule, target: torch.Tensor, worms: int, wound_steps: int, si
     position   its correlation with the position along the body, each worm measured along its own body
     explained  the share of its variance that the position explains, whatever the shape of its profile
                from head to tail: the variance of its means over POSITION_BINS stretches of the body
-    linear     the share of the position's variance that a straight-line fit on all 12 channels explains
+    linear     the share of the position's variance that a straight-line fit on all 12 channels explains,
+               fit on the first half of the worms and measured on the other half
     wound      for each step after cutting the worms in two across the middle, for the pieces that kept
                the head half and for those that kept the tail half: how much more each channel has
                changed next to the cut than away from it, in units of its spread, averaged over the
                cells that are solid at that step
     silenced   after the channel is held at 0 for silence_steps steps: the median loss, and the median
                number of solid cells as a share of the target's; uncut holds the same without silencing
+    blocked    the same, after the channel's signal is blocked for silence_steps steps
+    regrown    for the same pieces as in wound: the share that is whole after silence_steps steps with the
+               channel held at 0, by the placed loss and WHOLE as for pieces(); none holds the share
+               without silencing
     """
     device = target.device
     x = run(rule, make_seed(GRID_SIZE, GRID_SIZE, batch=worms, device=device), GROWN_AT)
@@ -220,8 +246,10 @@ def hidden_channels(rule, target: torch.Tensor, worms: int, wound_steps: int, si
     means = torch.zeros(POSITION_BINS, HIDDEN, device=device).index_add_(0, stretch, values) / counts[:, None]
     explained = (counts[:, None] * means**2).sum(dim=0) / (values**2).sum(dim=0)
     design = torch.cat([values, torch.ones(len(values), 1, device=device)], dim=1).cpu()
-    fit = design @ torch.linalg.lstsq(design, position.cpu()[:, None]).solution
-    linear = 1 - (fit[:, 0] - position.cpu()).var() / position.cpu().var()
+    first_half = (torch.arange(worms, device=device)[:, None, None].expand_as(inside)[inside] < worms // 2).cpu()
+    weights = torch.linalg.lstsq(design[first_half], position.cpu()[first_half, None]).solution
+    held_out = position.cpu()[~first_half]
+    linear = 1 - ((design[~first_half] @ weights)[:, 0] - held_out).pow(2).mean() / held_out.var()
 
     # The even-numbered worms keep the head half, the odd-numbered ones the tail half.
     head_half = (piece_mask(body_cells(target.cpu()), "head", 0.5)[0, 0] == 0).to(device)
@@ -240,21 +268,24 @@ def hidden_channels(rule, target: torch.Tensor, worms: int, wound_steps: int, si
             wound[piece].append((difference / spread).cpu())
 
     target_cells = (target[ALPHA] > 0.5).sum().item()
-    silenced = {"loss": [], "size": []}
+    outcome = lambda y: (  # noqa: E731
+        shifted_loss(y, target, SHIFT).median().item(), (solid_cells(y) / target_cells).median().item()
+    )
+    loss, size = outcome(treated(rule, x, silence_steps))
+    uncut = {"loss": float(f"{loss:.4g}"), "size": float(f"{size:.3g}")}
+    silenced, blocked = {"loss": [], "size": []}, {"loss": [], "size": []}
+    for k in range(HIDDEN):
+        for found, treatment in ((silenced, {"silence": k}), (blocked, {"block": k})):
+            loss, size = outcome(treated(rule, x, silence_steps, **treatment))
+            found["loss"].append(loss)
+            found["size"].append(size)
+
+    halves = damage(x, 1 - keep)
+    regrown = {piece: [] for piece in wound}
     for k in [None, *range(HIDDEN)]:
-        y = x.clone()
-        for _ in range(silence_steps):
-            if k is not None:
-                y[:, ALPHA + 1 + k] = 0
-            y = step(y, rule)
-        if k is not None:
-            y[:, ALPHA + 1 + k] = 0
-        loss, size = shifted_loss(y, target, SHIFT).median().item(), (solid_cells(y) / target_cells).median().item()
-        if k is None:
-            uncut = {"loss": float(f"{loss:.4g}"), "size": float(f"{size:.3g}")}
-        else:
-            silenced["loss"].append(loss)
-            silenced["size"].append(size)
+        whole = (placed_loss(treated(rule, halves, silence_steps, silence=k), target)[0] < WHOLE).float().cpu()
+        for piece, worms_of in zip(regrown, (slice(0, None, 2), slice(1, None, 2))):
+            regrown[piece].append(whole[worms_of].mean().item())
     return {
         "spread": rounded(spread.cpu(), 3),
         "mean": rounded(mean.cpu(), 3),
@@ -263,7 +294,9 @@ def hidden_channels(rule, target: torch.Tensor, worms: int, wound_steps: int, si
         "linear": float(f"{linear.item():.3g}"),
         "wound": {piece: [rounded(row, 3) for row in torch.stack(rows).numpy()] for piece, rows in wound.items()},
         "silenced": {"loss": rounded(silenced["loss"]), "size": rounded(silenced["size"], 3)},
+        "blocked": {"loss": rounded(blocked["loss"]), "size": rounded(blocked["size"], 3)},
         "uncut": uncut,
+        "regrown": {piece: {"none": found[0], "silenced": rounded(found[1:], 3)} for piece, found in regrown.items()},
     }
 
 
@@ -299,7 +332,11 @@ def main() -> None:
         print(f"  straight-line fit of the position on all 12: {hidden['linear']}", flush=True)
         for piece, rows in hidden["wound"].items():
             print(f"  wound of the {piece} at step 10: {rows[min(9, len(rows) - 1)]}", flush=True)
-        print(f"  silenced loss: {hidden['silenced']['loss']}  size: {hidden['silenced']['size']}", flush=True)
+        for treatment in ("silenced", "blocked"):
+            found = hidden[treatment]
+            print(f"  {treatment} loss: {found['loss']}  size: {found['size']}", flush=True)
+        for piece, found in hidden["regrown"].items():
+            print(f"  {piece}s whole, silenced after the cut: {found}", flush=True)
         print(f"  uncut: {hidden['uncut']}  spread: {hidden['spread']}", flush=True)
         print(f"  ({time.perf_counter() - start:.0f}s)", flush=True)
         results["rules"][name] = {"long": long, "pieces": cut, "hidden": hidden}

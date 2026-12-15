@@ -8,7 +8,7 @@ A JSON file of the same name gives the iteration of each picture, and the
 training loss as the median of each block of iterations, placed at the block's middle.
 
 Run from the repo root:
-  uv run python -m nca.learning checkpoints/worm_scratch.pt data/planarian_curved.png web/models/learning.png
+  uv run python -m nca.learning checkpoints/regenerating.pt data/planarian.png web/models/learning.png
 """
 
 import argparse
