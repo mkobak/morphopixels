@@ -585,7 +585,8 @@ function describeMemory() {
   document.querySelector("#memory-position-hint").textContent =
     "maps each cell's 12 hidden channels to head-to-tail position (blue = head, grey = middle, red = tail) " +
     `using a fixed 12→32→1 network fit on 8 intact worms (${fit}% held-out variance explained). Because it ` +
-    "was trained only on intact worms, post-cut and treated colours are extrapolations.";
+    "was trained only on intact worms, post-cut and treated colours are extrapolations. They show that the " +
+    "channels encode position, not that the rule relies on it.";
 }
 
 // Pointer position in cell units.

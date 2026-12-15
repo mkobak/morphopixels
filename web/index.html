@@ -30,7 +30,7 @@
 
     <div data-pages="perturb">
       <div id="treat-tools">
-      <p class="page-intro">Pick a treatment and click any of the 12 channel tiles to perturb the regenerating worm (analogous to RNAi knockdown or a signalling blocker), or try one of the preset examples.</p>
+      <p class="page-intro">Pick a treatment and click any of the 12 channel tiles to perturb the Regenerating worm (analogous to RNAi knockdown or a signalling blocker), or try one of the preset examples.</p>
       <div class="treat-bar">
         <fieldset class="choice">
           <legend>
@@ -144,7 +144,7 @@
       <h2 id="how-title" class="visually-hidden">How it works</h2>
 
       <h3>One step, seen by one cell</h3>
-      <p class="intro">This worm grows quickly from a seed, then slows down so you can inspect a single cell. Click any cell on the worm or the enlarged 7×7 patch to follow it. The five tabs below show one full update step with live numbers. Click "Cut just below the cell" and pause to step through its injury response.</p>
+      <p class="intro">This worm grows quickly from a seed, then slows down so you can inspect a single cell. Click any cell on the worm or the enlarged 7×7 patch to follow it. The five tabs show one full update step with live numbers. Click "Cut just below the cell" and pause to step through its injury response.</p>
 
       <div class="walkthrough">
         <div class="walk-side">
@@ -194,10 +194,10 @@
         <li><strong>Start.</strong> All 8,336 weights start random except the final layer, which starts at zero so the untrained rule leaves the seed unchanged.</li>
         <li><strong>Grow and compare.</strong> The rule runs for 64 to 96 steps from a seed cell. Mean squared error (MSE) compares each cell&rsquo;s RGBA against the target image.</li>
         <li><strong>Backpropagate.</strong> Errors flow back through all 64–96 steps to the shared weights. Because long rollouts make gradients explode or vanish, each layer&rsquo;s weight and bias gradients are normalised to unit length before Adam updates the weights.</li>
-        <li><strong>Repeat with a pool and damage.</strong> Each training iteration runs 8 worms drawn from a 1,024-worm replay pool and writes the results back, teaching long-term stability. Two worms per batch are damaged (a circular hole and a straight cut) so the rule learns to regenerate. Growing skips the pool; Persisting skips the cuts.</li>
+        <li><strong>Repeat with a pool and damage.</strong> Each training iteration runs 8 worms drawn from a 1,024-worm replay pool and writes the results back, teaching long-term stability. Two worms per batch are damaged (a circular hole and a straight cut) so the rule learns to regenerate. Growing skips the pool; Persisting skips the damage.</li>
       </ol>
       <figure class="learning">
-        <figcaption><strong>Training progress</strong> what the regenerating rule grows from a seed in 96 steps across training iterations</figcaption>
+        <figcaption><strong>Training progress</strong> what the Regenerating rule grows from a seed in 96 steps across training iterations</figcaption>
         <div id="learning-strip" class="learning-strip"></div>
         <canvas id="learning-loss" aria-label="Training loss falling over training iterations"></canvas>
       </figure>
@@ -220,7 +220,7 @@
       </figure>
 
       <h3>How small a piece regrows</h3>
-      <p class="intro">Mature worms were cut straight across to keep 1%–40% of their solid cells (from the head, middle trunk, or tail). A fragment counts as whole if its aligned MSE drops below 0.005 within 1,000 steps.</p>
+      <p class="intro">Mature worms were cut straight across to keep 1%–40% of their solid cells (from the head, middle trunk, or tail). A fragment counts as whole if its aligned MSE is below 0.005 after 1,000 steps.</p>
       <ul class="points">
         <li><strong>Regenerating</strong> generalises well below its 10% training cut floor: tail fragments regrow from 3% of cells and head fragments from 7.5%, both in place.</li>
         <li><strong>Trunk strips</strong> of just 4 cells (~1%) regrow under both pool-trained rules, likely because the original seed sits in the middle of the body.</li>
@@ -239,9 +239,9 @@
       <h3>What the hidden numbers hold</h3>
       <p class="intro">Body position is encoded nonlinearly across all 12 hidden channels. No single channel is a clean head-to-tail gradient (strongest is channel 9 at r = −0.61), and a linear regression on all 12 channels explains only 66% of position variance on held-out worms, versus 99.4% for the small nonlinear probe in the Position view. Next to a fresh mid-body cut, channels shift by up to half their spread within ~15 steps toward the missing end (channels 1 and 7 in head pieces; 2 and 9 in tail pieces) and settle by step 40.</p>
       <ul class="points">
-        <li><strong>Intact maintenance (400 steps silenced):</strong> every channel is active, and only channels 2, 5, and 12 leave an intact worm whole when zeroed. Silencing 4, 10, or 11 causes overgrowth; silencing 8 causes divergence.</li>
-        <li><strong>Regeneration vs. maintenance:</strong> silencing channel 5 spares intact worms, yet blocks 100% of head pieces and 37% of tail pieces from regrowing. Channel 2 shifts most strongly in tail cuts, yet is dispensable for both.</li>
-        <li><strong>Signal blocking:</strong> milder than silencing (no collapse or divergence; only 4 and 11 trigger overgrowth, while 2, 7, 9, and 12 leave the worm whole). Still, blocking channel 3 for 200 steps permanently splits most worms in two, see <em>Two worms from one</em> on the Perturb tab.</li>
+        <li><strong>Intact maintenance (400 steps silenced):</strong> only channels 2, 5, and 12 leave an intact worm whole when zeroed. Silencing 4, 10, or 11 causes overgrowth; silencing 8 causes divergence.</li>
+        <li><strong>Regeneration vs. maintenance:</strong> silencing channel 5 spares intact worms, yet blocks 100% of head pieces and 38% of tail pieces from regrowing. Channels 2 and 12 are dispensable for both, even though channel 2 shifts most strongly in tail pieces.</li>
+        <li><strong>Signal blocking:</strong> milder than silencing (no collapse or divergence; only 4 and 11 trigger overgrowth, while 2, 7, 9, and 12 leave the worm whole). Still, blocking channel 3 for 200 steps usually splits the worm in two, and both worms persist after wash-out (see <em>Two worms from one</em> on the Perturb tab).</li>
       </ul>
       <figure class="chart">
         <figcaption>
@@ -254,7 +254,7 @@
               <span><strong>Position explains:</strong> variance share explained by 10 head-to-tail bins (&eta;&sup2;), capturing non-monotonic profiles.</span>
               <span><strong>Cut:</strong> peak channel shift next to a mid-body cut during the first 60 steps, minus calm-tissue drift, in units of spread (and peak step).</span>
               <span><strong>Silenced / blocked:</strong> intact worm outcome after 400 steps with the channel zeroed or its neighbour gradients blocked (whole = MSE &lt; 0.005).</span>
-              <span><strong>Silenced at cut:</strong> share of mid-body head and tail halves that regrow whole within 400 steps while silenced (untreated baseline: 100% within 200 steps).</span>
+              <span><strong>Silenced at cut:</strong> share of mid-body head and tail halves that are whole after 400 steps of silencing (untreated baseline: 100% by step 200).</span>
             </span>
           </span>
         </figcaption>
@@ -279,7 +279,7 @@
         </div>
         <div>
           <dt>In the browser</dt>
-          <dd>Each step of the dish is a single single-threaded WASM call to <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> on CPU (multi-threading requires cross-origin isolation headers unavailable on GitHub Pages). The dynamic-shape ONNX graph contains perception, update MLP, and alive mask, taking stochastic fire masks and 48 perception gains from JavaScript so Signal blocking needs no extra models. The Position view is a 12 → 32 ReLU → 1 probe fit on 8 intact worms, explaining 99.4%, 99.4%, and 98.0% of position variance on 8 held-out worms (Regenerating, Persisting, Growing); post-cut and treated outputs are extrapolations. One step takes ~1.5 ms for 1 worm (64×64) and ~9 ms for 8 worms (148×148).</dd>
+          <dd>Each step of the dish is a single-threaded WASM call to <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> on CPU (multi-threading requires cross-origin isolation headers unavailable on GitHub Pages). The dynamic-shape ONNX graph contains perception, update MLP, and alive mask, taking stochastic fire masks and 48 perception gains from JavaScript so Block signal needs no extra models. The Position view is a 12 → 32 ReLU → 1 probe fit on 8 intact worms, explaining 99.4%, 99.4%, and 98.0% of position variance on 8 held-out worms (Regenerating, Persisting, Growing); post-cut and treated outputs are extrapolations. One step takes ~1.5 ms for 1 worm (64×64) and ~9 ms for 8 worms (148×148).</dd>
         </div>
         <div>
           <dt>The dish</dt>
@@ -295,9 +295,9 @@
       <h3>The real planarian</h3>
       <ul class="points">
         <li><strong>Small pieces regrow whole worms.</strong> Thomas Hunt Morgan famously reported a fragment 1/279 the size of a planarian regenerating into a complete, miniature worm (1898).</li>
-        <li><strong>Stem cells make the new tissue.</strong> Adult pluripotent stem cells (neoblasts) are distributed through the body; a single neoblast can regenerate every cell type (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3338249/">Wagner, Wang &amp; Reddien, 2011</a>).</li>
+        <li><strong>Stem cells make the new tissue.</strong> Adult stem cells (neoblasts) are distributed through the body and include pluripotent cells. A single transplanted clonogenic neoblast can restore all cell types in a lethally irradiated worm (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3338249/">Wagner, Wang &amp; Reddien, 2011</a>).</li>
         <li><strong>Cells know where they are.</strong> Body-wall muscle cells express position control genes along the head-to-tail axis, forming a coordinate map that resets after wounding (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4101538/">Witchley et al., 2013</a>).</li>
-        <li><strong>Wound polarity is decided early.</strong> Wnt/&beta;-catenin signalling sets head vs. tail fate: knocking down &beta;-catenin causes posterior wounds to grow heads (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2755502/">Gurley et al.</a>; Petersen &amp; Reddien, 2008). Blocking gap junctions with octanol for three days after cutting produces permanent two-headed worms that continue regenerating two heads when re-cut in plain water (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2823934/">Oviedo et al., 2010</a>).</li>
+        <li><strong>Wound polarity is decided early.</strong> Wnt/&beta;-catenin signalling sets head vs. tail fate: knocking down &beta;-catenin causes posterior wounds to grow heads (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2755502/">Gurley et al., 2008</a>; Petersen &amp; Reddien, 2008). Blocking gap junctions with octanol for three days after cutting makes many fragments two-headed, and these worms regenerate two heads again when re-cut in plain water (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2823934/">Oviedo et al., 2010</a>).</li>
       </ul>
 
       <h3>What the model shares</h3>
@@ -307,7 +307,7 @@
       <ul class="points">
         <li><strong>Fixed grid.</strong> Cells sit on a rigid 2D square lattice and never divide, migrate, or undergo programmed cell death. Growth is simply empty squares activating next to living ones, with no stem-cell population.</li>
         <li><strong>No genes.</strong> Each cell is 16 floats updated by one shared 8,336-weight function. There is no genome or gene regulatory network, and the hidden channels don&rsquo;t correspond to specific molecules or bioelectric voltages.</li>
-        <li><strong>External training objective.</strong> The rule was fitted by gradient descent to match one static image rather than shaped by evolution, and it only generalises reliably near the damage types seen during training.</li>
+        <li><strong>External training objective.</strong> The rule was fitted by gradient descent to match one static image rather than shaped by evolution. It was never trained on silencing, signal blocking, or sign flips.</li>
         <li><strong>No physics or physical clock.</strong> There are no mechanical forces, fluids, or nutrients; steps don&rsquo;t map to a fixed timescale, and updates fire randomly at 50% per step.</li>
         <li><strong>Tiny scale.</strong> A grown worm here is roughly 400 cells in two dimensions.</li>
       </ul>
