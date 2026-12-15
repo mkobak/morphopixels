@@ -1,5 +1,6 @@
 """Load a target image and place it in the middle of the grid."""
 
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -51,3 +52,25 @@ def body_rows(target: torch.Tensor) -> tuple[int, int]:
     """The first row of a (4, H, W) target with any visible pixel, and the row after its last."""
     rows = (target[3] > 0).any(dim=1).nonzero().flatten()
     return int(rows[0]), int(rows[-1]) + 1
+
+
+def body_axis(target: torch.Tensor, threshold: float = 0.5) -> torch.Tensor:
+    """How far along the body each cell of a (4, H, W) target lies: 0 at the head end, 1 at the far end.
+
+    The head end is the body's top row, and a cell's distance is the number of steps from there to the
+    cell through the body, one row or column at a time, so that it follows a curved body. Cells outside
+    the body (alpha below threshold) or not connected to its top row get -1. Returns an (H, W) tensor.
+    """
+    solid = (target[ALPHA] >= threshold).numpy()
+    steps = np.full(solid.shape, -1)
+    top = int(np.nonzero(solid.any(axis=1))[0][0])
+    queue = deque((top, int(col)) for col in np.nonzero(solid[top])[0])
+    for row, col in queue:
+        steps[row, col] = 0
+    while queue:
+        row, col = queue.popleft()
+        for r, c in ((row + 1, col), (row - 1, col), (row, col + 1), (row, col - 1)):
+            if 0 <= r < solid.shape[0] and 0 <= c < solid.shape[1] and solid[r, c] and steps[r, c] < 0:
+                steps[r, c] = steps[row, col] + 1
+                queue.append((r, c))
+    return torch.from_numpy(np.where(steps >= 0, steps / steps.max(), -1.0)).to(torch.float32)

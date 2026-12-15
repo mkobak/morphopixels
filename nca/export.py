@@ -1,15 +1,20 @@
 """ONNX export of a single CA step, for running the CA in a web browser.
 
-The exported model has two inputs, the state (1, channels, H, W) and the update
-mask (1, 1, H, W), and one output, the next state. The grid can have any height
-and width. The update mask is an input because random numbers drawn inside an
-ONNX model can't be seeded or controlled from the caller.
+The exported model has three inputs, the state (1, channels, H, W), the update
+mask (1, 1, H, W) and the perception gains (1, 3 * channels, 1, 1), and one
+output, the next state. The grid can have any height and width. The update mask
+is an input because random numbers drawn inside an ONNX model can't be seeded or
+controlled from the caller. The perception gains multiply the 48 values each
+cell perceives, in the order of CellRule.perceive: all 1 for the trained rule.
+With 0 for a channel's Sobel x and Sobel y, cells no longer sense how their
+neighbours' values of that channel differ from their own.
 
 A JSON file with the same name goes next to the model. It says how to show the
 12 hidden channels as one colour per cell, and each on its own (see
-memory_colours()), and holds the
-update network's weights, so that the page can work out one cell's update step
-by step (see network_weights()).
+memory_colours()), holds a small network that reads each cell's position along
+the body from its hidden channels (see position_readout()), and holds the update
+network's weights, so that the page can work out one cell's update step by step
+(see network_weights()).
 
 Run from the repo root:
   uv run python -m nca.export checkpoints/worm_scratch.pt web/models/regenerating.onnx
@@ -26,22 +31,25 @@ from torch import nn
 from nca.ca import ALPHA, make_seed, step
 from nca.evaluate import run
 from nca.model import CellRule
-from nca.targets import GRID_SIZE
+from nca.targets import GRID_SIZE, body_axis, load_target
 from nca.train import load_checkpoint
 
 LEVELS = 33  # values per memory colour that split the cells into 32 equal groups
 WITHIN = 0.9  # a hidden channel shown on its own reaches full colour where this share of solid cells stays within
+POSITION_UNITS = 32  # hidden units of the network that reads a cell's position along the body
+TARGET = Path("data/planarian_curved.png")  # the target the demo's rules were trained on
 
 
 class CAStep(nn.Module):
-    """One CA step, with the update mask passed in."""
+    """One CA step, with the update mask and the perception gains passed in."""
 
     def __init__(self, rule: CellRule):
         super().__init__()
         self.rule = rule
 
-    def forward(self, state: torch.Tensor, update_mask: torch.Tensor) -> torch.Tensor:
-        return step(state, self.rule, update_mask=update_mask)
+    def forward(self, state: torch.Tensor, update_mask: torch.Tensor, perception_gain: torch.Tensor) -> torch.Tensor:
+        sensing = lambda x: self.rule.update(self.rule.perceive(x) * perception_gain)  # noqa: E731
+        return step(state, sensing, update_mask=update_mask)
 
 
 def export_step(rule: CellRule, path: str | Path) -> None:
@@ -50,15 +58,20 @@ def export_step(rule: CellRule, path: str | Path) -> None:
     # Height and width differ in this example, so that the export doesn't tie one to the other.
     state = torch.zeros(1, rule.channels, GRID_SIZE, GRID_SIZE + 1)
     update_mask = torch.ones(1, 1, GRID_SIZE, GRID_SIZE + 1)
+    perception_gain = torch.ones(1, 3 * rule.channels, 1, 1)
     height, width = torch.export.Dim("height", min=3), torch.export.Dim("width", min=3)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     torch.onnx.export(
         model,
-        (state, update_mask),
+        (state, update_mask, perception_gain),
         path,
-        input_names=["state", "update_mask"],
+        input_names=["state", "update_mask", "perception_gain"],
         output_names=["next_state"],
-        dynamic_shapes={"state": {2: height, 3: width}, "update_mask": {2: height, 3: width}},
+        dynamic_shapes={
+            "state": {2: height, 3: width},
+            "update_mask": {2: height, 3: width},
+            "perception_gain": None,
+        },
         dynamo=True,
         external_data=False,  # weights inside the one file, so the browser fetches a single file
         verbose=False,
@@ -104,6 +117,38 @@ def memory_colours(x: torch.Tensor) -> dict[str, list]:
     }
 
 
+def position_readout(x: torch.Tensor, axis: torch.Tensor) -> dict:
+    """A small network that reads from a cell's 12 hidden channels how far along the body it lies.
+
+    x holds grown grids (n, channels, H, W) that lie where the target lies, and axis the target's
+    position along the body from body_axis(): 0 at the head end, 1 at the far end, -1 outside. The
+    network is fit to the solid cells inside the target's body: 12 inputs, POSITION_UNITS units with a
+    ReLU, and one output. Returns its weights and biases, and fit: the share of the positions'
+    variance it explains on those cells. Like the memory colours, it is fit once here and then fixed.
+    """
+    inside = (x[:, ALPHA] > 0.5) & (axis >= 0)
+    hidden = x[:, ALPHA + 1 :].permute(0, 2, 3, 1)[inside].cpu()  # (cells, hidden channels)
+    position = axis.expand_as(inside)[inside].cpu()
+    with torch.random.fork_rng():  # the same network on every export, and the caller's random state untouched
+        torch.manual_seed(0)
+        net = nn.Sequential(nn.Linear(hidden.shape[1], POSITION_UNITS), nn.ReLU(), nn.Linear(POSITION_UNITS, 1))
+    optimiser = torch.optim.Adam(net.parameters(), lr=1e-2)
+    for _ in range(2000):
+        optimiser.zero_grad()
+        loss = ((net(hidden).squeeze(1) - position) ** 2).mean()
+        loss.backward()
+        optimiser.step()
+    with torch.no_grad():
+        error = ((net(hidden).squeeze(1) - position) ** 2).mean()
+    return {
+        "hidden_weight": net[0].weight.tolist(),
+        "hidden_bias": net[0].bias.tolist(),
+        "output_weight": net[2].weight[0].tolist(),
+        "output_bias": net[2].bias.item(),
+        "fit": 1 - (error / position.var()).item(),
+    }
+
+
 def network_weights(rule: CellRule) -> dict[str, str]:
     """The update network's weights and biases, each as 32-bit floats in little-endian byte order, base64-encoded.
 
@@ -128,15 +173,18 @@ def main() -> None:
     parser.add_argument("checkpoint", type=Path, help="a checkpoint saved by nca.train")
     parser.add_argument("output", type=Path, help="the .onnx file to write; the JSON goes to the same name with .json")
     parser.add_argument("--grow", type=int, default=200, help="steps to grow the shapes that set the memory colours")
+    parser.add_argument("--target", type=Path, default=TARGET, help="the image the rule was trained on")
     args = parser.parse_args()
 
     rule, _ = load_checkpoint(args.checkpoint)
     export_step(rule, args.output)
     torch.manual_seed(0)
     grown = run(rule.eval(), make_seed(GRID_SIZE, GRID_SIZE, batch=8), args.grow)
-    extra = {"colours": memory_colours(grown), "network": network_weights(rule)}
+    position = position_readout(grown, body_axis(load_target(args.target)))
+    extra = {"colours": memory_colours(grown), "position": position, "network": network_weights(rule)}
     args.output.with_suffix(".json").write_text(json.dumps(extra))
     print(f"wrote {args.output} ({args.output.stat().st_size / 1024:.0f} KB) and its memory colours and weights")
+    print(f"position along the body, read from the hidden channels: {position['fit']:.1%} of its variance explained")
 
 
 if __name__ == "__main__":

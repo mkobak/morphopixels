@@ -9,7 +9,8 @@ import pytest
 import torch
 
 from nca.ca import make_seed, random_update_mask, step
-from nca.export import LEVELS, export_step, memory_colours, network_weights
+from nca.export import LEVELS, export_step, memory_colours, network_weights, position_readout
+from nca.targets import body_axis
 
 
 @pytest.mark.parametrize("height, width", [(32, 32), (24, 40)])
@@ -21,15 +22,62 @@ def test_exported_step_matches_pytorch_on_any_grid(tmp_path, random_rule, height
     torch.manual_seed(1)
     x_torch = make_seed(height, width)
     x_onnx = x_torch.numpy()
+    gains = np.ones((1, 48, 1, 1), dtype=np.float32)  # the trained rule, nothing blocked
     # Chain 20 steps with the same masks, as the browser does, so that differences would accumulate.
     for _ in range(20):
         mask = random_update_mask(x_torch)
         with torch.no_grad():
             x_torch = step(x_torch, random_rule, update_mask=mask)
-        (x_onnx,) = session.run(None, {"state": x_onnx, "update_mask": mask.numpy()})
+        (x_onnx,) = session.run(None, {"state": x_onnx, "update_mask": mask.numpy(), "perception_gain": gains})
 
     assert (x_torch[:, 3] > 0.1).sum() > 20  # the random rule has grown well beyond the seed
     torch.testing.assert_close(torch.from_numpy(x_onnx), x_torch, rtol=1e-4, atol=1e-4)
+
+
+def test_perception_gains_block_what_a_cell_senses_of_its_neighbours(tmp_path, random_rule):
+    # With a channel's Sobel x and Sobel y gains at 0, a cell's change no longer depends on that channel
+    # in its neighbours, but still on its own value of it. With every gain at 1, it depends on both.
+    path = tmp_path / "step.onnx"
+    export_step(random_rule, path)
+    session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+    x = torch.rand(1, 16, 5, 5, generator=torch.Generator().manual_seed(3))
+    x[:, 3] = 1.0  # every cell alive, so that the alive mask hides nothing
+    channel = 6
+    blocked = np.ones((1, 48, 1, 1), dtype=np.float32)
+    blocked[0, 3 * channel + 1 : 3 * channel + 3] = 0
+    open_ = np.ones_like(blocked)
+
+    def change(state, gains):  # the middle cell's change in one step in which every cell updates
+        feeds = {"state": state.numpy(), "update_mask": np.ones((1, 1, 5, 5), np.float32), "perception_gain": gains}
+        (out,) = session.run(None, feeds)
+        return out[0, :, 2, 2] - state[0, :, 2, 2].numpy()
+
+    neighbour, own = x.clone(), x.clone()
+    neighbour[0, channel, 2, 3] += 1.0
+    own[0, channel, 2, 2] += 1.0
+    np.testing.assert_allclose(change(neighbour, blocked), change(x, blocked), atol=1e-6)
+    assert np.abs(change(neighbour, open_) - change(x, open_)).max() > 1e-3
+    assert np.abs(change(own, blocked) - change(x, blocked)).max() > 1e-3
+
+
+def test_position_readout_recovers_the_position_along_the_body():
+    # A straight body 30 rows tall, whose hidden channel 2 (counting from 0) rises along it, faster at
+    # the head end than at the tail. The read-out, worked out from the exported numbers alone, as the
+    # page does, gives back each cell's position.
+    target = torch.zeros(4, 34, 8)
+    target[3, 2:32, 2:6] = 1
+    axis = body_axis(target)
+    x = torch.zeros(3, 16, 34, 8)
+    x[:, 3] = target[3]
+    x[:, 6] = (2 * axis.clamp(min=0).sqrt() - 1) * target[3]
+    x[:, 4:] += 0.01 * torch.randn(3, 12, 34, 8, generator=torch.Generator().manual_seed(0)) * target[3]
+    readout = position_readout(x, axis)
+    assert readout["fit"] > 0.98
+    hidden = x[0, 4:].permute(1, 2, 0).numpy()  # (H, W, 12)
+    units = np.maximum(hidden @ np.array(readout["hidden_weight"]).T + readout["hidden_bias"], 0)
+    decoded = units @ np.array(readout["output_weight"]) + readout["output_bias"]
+    inside = axis.numpy() >= 0
+    np.testing.assert_allclose(decoded[inside], axis.numpy()[inside], atol=0.05)
 
 
 def test_memory_colours_follow_the_main_direction_and_spread_evenly():

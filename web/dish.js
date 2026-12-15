@@ -13,15 +13,39 @@ export const ALPHA = 3; // index of the alpha channel
 const GAP = 2; // empty cells between two slots
 
 // The planarian's slot, body and so on: see Dish. The seed is where the training seed sits
-// relative to the solid part of the trained body.
+// relative to the solid part of the trained body. The room around the body is what cut pieces
+// of the persisting rule take: a head piece grows up to 12 cells above where the head was, a
+// tail piece up to 10 below and 8 to the side.
 export const WORM = {
   name: "planarian",
+  slot: { height: 62, width: 35 },
+  body: { top: 12, left: 8, height: 40, width: 19 },
+  seed: { row: 32, col: 18 },
+  minSize: 64,
+  maxBodies: 8, // more would make every body small on the screen, and every step slower
+  minCells: 10, // a cut that leaves a smaller crumb is only a scratch, which heals
+};
+
+// The planarian with little room around it, for the regenerating rule, whose cut pieces stay within
+// 4 cells of where the grown body was: a view of a single slot shows the body larger.
+export const SNUG_WORM = {
+  ...WORM,
   slot: { height: 46, width: 25 },
   body: { top: 3, left: 3, height: 40, width: 19 },
   seed: { row: 23, col: 13 },
   minSize: 60,
-  maxBodies: 18, // more would make the grid, and every step, larger
-  minCells: 10, // a cut that leaves a smaller crumb is only a scratch, which heals
+};
+
+// The planarian with room around it: each slot is as large as the grid the rule was trained on, with
+// the body and the seed where they were in training, so that a treated worm can grow in odd ways
+// without meeting a wall. Fewer of these slots fit on a grid that runs at a good speed.
+export const OPEN_WORM = {
+  ...WORM,
+  slot: { height: 72, width: 72 },
+  body: { top: 16, left: 26, height: 40, width: 19 },
+  seed: { row: 36, col: 36 },
+  minSize: 72,
+  maxBodies: 4,
 };
 
 // Slots in rows on the smallest square grid that holds n of them, rows centred.
@@ -182,7 +206,7 @@ export class Dish {
     const whole = Math.abs(tall - body.height) <= 2 && Math.abs(wide - body.width) <= 2;
     const moved = whole ? { rows: body.top - top, cols: body.left - left } : { rows: 0, cols: 0 };
     return {
-      patch: this.#shift(patch, moved, keep),
+      patch: move(patch, this.shape.slot, moved, keep),
       from: { row: slot.row - moved.rows, col: slot.col - moved.cols },
     };
   }
@@ -214,21 +238,6 @@ export class Dish {
     }
   }
 
-  // A copy of the patch with only the chosen cells, moved inside the slot.
-  #shift(patch, { rows, cols }, keep) {
-    const { height, width } = this.shape.slot;
-    const result = new Float32Array(patch.length);
-    for (let i = 0; i < height * width; i++) {
-      const row = Math.floor(i / width) + rows;
-      const col = (i % width) + cols;
-      if (!keep(i) || row < 0 || row >= height || col < 0 || col >= width) continue;
-      for (let c = 0; c < CHANNELS; c++) {
-        result[c * height * width + row * width + col] = patch[c * height * width + i];
-      }
-    }
-    return result;
-  }
-
   #solidCells(patch) {
     const cells = patch.length / CHANNELS;
     const solid = [];
@@ -244,4 +253,17 @@ export class Dish {
       for (let c = 0; c < CHANNELS; c++) this.state[c * cells + i] = 0;
     }
   }
+}
+
+// The chosen cells of a patch of a slot of size { height, width }, moved by `rows` and `cols`.
+// Cells that end up outside the slot are dropped.
+function move(patch, { height, width }, { rows, cols }, keep = () => true) {
+  const result = new Float32Array(patch.length);
+  for (let i = 0; i < height * width; i++) {
+    const row = Math.floor(i / width) + rows;
+    const col = (i % width) + cols;
+    if (!keep(i) || row < 0 || row >= height || col < 0 || col >= width) continue;
+    for (let c = 0; c < CHANNELS; c++) result[c * height * width + row * width + col] = patch[c * height * width + i];
+  }
+  return result;
 }

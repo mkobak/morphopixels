@@ -1,11 +1,12 @@
-"""Loading target images: size, position, premultiplied colours, crisp edges, where the body is."""
+"""Loading target images: size, position, premultiplied colours, crisp edges, where the body is and how far
+along it each cell lies."""
 
 from pathlib import Path
 
 import torch
 from PIL import Image
 
-from nca.targets import body_rows, crisp, load_target
+from nca.targets import body_axis, body_rows, crisp, load_target
 
 LIZARD = Path(__file__).parents[1] / "data" / "lizard.png"
 
@@ -55,3 +56,15 @@ def test_body_rows():
     target = torch.zeros(4, 12, 12)
     target[3, 4:9, 5] = 0.01  # faint pixels count too
     assert body_rows(target) == (4, 9)
+
+
+def test_body_axis_follows_a_bent_body():
+    # An L: down column 1 from row 1, then right along row 5. The position runs from 0 at the top to 1
+    # at the end of the foot, through the bend, and is -1 outside the body.
+    target = torch.zeros(4, 8, 8)
+    target[3, 1:6, 1] = 1
+    target[3, 5, 1:6] = 1
+    axis = body_axis(target)
+    assert axis[1, 1] == 0 and axis[5, 5] == 1
+    assert axis[5, 1] == 0.5  # 4 of the 8 steps from the top to the end of the foot
+    assert axis[0, 0] == -1 and axis[3, 4] == -1

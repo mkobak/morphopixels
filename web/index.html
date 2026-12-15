@@ -13,26 +13,82 @@
   <main>
     <header>
       <h1>MorphoPixels</h1>
-      <p class="lead">Every pixel is a cell running the same tiny neural network, and sees only its neighbours. Drag a line across the planarian to cut it, and watch what each piece grows into.</p>
+      <p class="lead">Every pixel is a cell running the same tiny neural network, and sees only its neighbours.</p>
     </header>
 
-    <div class="panels">
+    <nav class="tabs" aria-label="Parts of the page">
+      <a href="#cut">Cut</a>
+      <a href="#treat">Treat</a>
+      <a href="#how">How it works</a>
+      <a href="#experiments">Experiments</a>
+      <a href="#details"><span class="long-name">Technical details</span><span class="short-name">Details</span></a>
+      <a href="#biology">Biology</a>
+    </nav>
+
+    <p class="page-intro" data-pages="cut">Drag a line across the planarian to cut it, and watch what each piece grows into.</p>
+
+    <div data-pages="treat">
+      <p id="treat-note" class="page-intro">Pick a treatment, then click one of the 12 numbered squares: it acts on that hidden number in every cell, a little like a drug or a gene knock-down in a real worm. Or start one of the examples.</p>
+      <div class="treat-bar">
+        <fieldset class="choice">
+          <legend>
+            Treatment
+            <span class="hint">
+              <button type="button" aria-label="About the treatments" aria-describedby="tools-hint">i</button>
+              <span class="hint-text" id="tools-hint" role="tooltip">
+                <span><strong>Silence</strong> holds the channel at 0 in every cell after every step, as RNA interference silences a gene.</span>
+                <span><strong>Block signal</strong>: cells still read their own value of the channel, but no longer sense how their neighbours&rsquo; values differ from it, a little like a drug that closes the gap junctions between cells.</span>
+                <span><strong>Flip</strong> turns the channel&rsquo;s sign in every cell, once, and leaves the rule to repair it.</span>
+                <span>Click a square again to stop its treatment, or wash out to stop them all. Here every worm has an open slot as large as the grid the rule was trained on, so that it can grow in odd ways, and the dish holds up to 4 worms.</span>
+              </span>
+            </span>
+          </legend>
+          <div class="segments">
+            <label><input type="radio" name="tool" value="silence" checked><span>silence</span></label>
+            <label><input type="radio" name="tool" value="block"><span>block signal</span></label>
+            <label><input type="radio" name="tool" value="flip"><span>flip</span></label>
+          </div>
+        </fieldset>
+        <div class="buttons">
+          <button id="wash" type="button" disabled>Wash out</button>
+        </div>
+        <div class="examples">
+          <span class="group-name" id="examples-name">Examples</span>
+          <div class="buttons" id="example-buttons" role="group" aria-labelledby="examples-name"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panels" data-pages="cut treat">
       <figure>
         <figcaption><strong>Body</strong> what each cell shows</figcaption>
         <canvas id="body" aria-label="The cells in their own colours. Drag across a body to cut it."></canvas>
       </figure>
       <figure>
-        <figcaption><strong>Memory</strong> the 12 hidden numbers as one colour (PCA, fixed), and one by one</figcaption>
+        <figcaption>
+          <strong>Memory</strong> <span id="memory-caption">the 12 hidden numbers as one colour, and one by one</span>
+          <span class="hint">
+            <button type="button" aria-label="About the memory views" aria-describedby="memory-hint">i</button>
+            <span class="hint-text" id="memory-hint" role="tooltip">
+              <span id="memory-big-hint"></span>
+              <span>The 12 small squares show each hidden number on its own: grey near 0, blue below, red above, at full colour beyond a size that only 1 in 10 cells of a grown worm exceeds.</span>
+            </span>
+          </span>
+        </figcaption>
         <div class="memory-views" id="memory-views">
-          <div class="memory-pca">
+          <div class="memory-big">
             <canvas id="memory" aria-label="The hidden state of the same cells, as colours."></canvas>
-            <span aria-hidden="true">PCA</span>
+            <div class="view-switch" role="group" aria-label="What the large square shows">
+              <button type="button" data-view="pca" aria-pressed="true">PCA</button>
+              <button type="button" data-view="position" aria-pressed="false">Position</button>
+            </div>
+            <div class="position-key" aria-hidden="true" hidden><span>head</span><i></i><span>tail</span></div>
           </div>
         </div>
       </figure>
     </div>
 
-    <div class="controls">
+    <div class="controls" data-pages="cut treat">
       <fieldset class="choice">
         <legend>Training</legend>
         <div class="segments">
@@ -57,15 +113,16 @@
       </div>
     </div>
 
-    <p id="description" class="description"></p>
-    <p id="status" class="status">Loading the model…</p>
-    <p id="memory-note" class="note"></p>
+    <div data-pages="cut treat">
+      <p id="description" class="description"></p>
+      <p id="status" class="status">Loading the model…</p>
+    </div>
 
-    <section id="how" class="how" aria-labelledby="how-title">
-      <h2 id="how-title">How it works</h2>
+    <section class="page" data-pages="how" aria-labelledby="how-title">
+      <h2 id="how-title" class="visually-hidden">How it works</h2>
 
       <h3>One step, seen by one cell</h3>
-      <p class="intro">Every cell repeats the same few steps, over and over. This worm first grows quickly from its seed, then runs slowly, so that you can follow one of its cells. On the left is the whole worm, and next to it the cell and its 8 neighbours, enlarged; click any cell to follow that one instead. The five tabs show what the cell does in one step, from what it holds to whether it stays alive, with its current numbers. To see how it reacts to an injury, cut the worm just below it, and pause to go one step at a time.</p>
+      <p class="intro">Every cell repeats the same few steps, over and over. This worm first grows quickly from its seed, then runs slowly, so that you can follow one of its cells. On the left is the whole worm, and next to it the cell and its 8 neighbours, enlarged; click any cell to follow that one instead. The five numbered tabs show what the cell does in one step, from what it holds to whether it stays alive, with its current numbers. To see how it reacts to an injury, cut the worm just below it, and pause to go one step at a time.</p>
 
       <div class="walkthrough">
         <div class="walk-side">
@@ -115,27 +172,81 @@
         <li><strong>Start.</strong> The network's 8,336 weights start out random, except for the last layer, which starts at zero. So at first every cell proposes no change, and the seed just sits there.</li>
         <li><strong>Grow and compare.</strong> The rule runs for 64 to 96 steps from a single seed cell. Then each cell's colour and alpha are compared with the target picture. The loss is their average squared difference.</li>
         <li><strong>Nudge the weights.</strong> Backpropagation traces every cell's error back through all the steps to the shared weights. A cell's error, such as too pale here or not empty there, reaches the weights through that cell and through every cell that affected it along the way. Through so many steps the gradients can grow or shrink enormously, so the gradient of each layer's weights, and of its biases, is scaled to length 1, and the Adam optimiser moves the weights a little in the direction that lowers the loss.</li>
-        <li><strong>Repeat.</strong> That is one round of training, and it is repeated thousands of times. Each round grows 8 worms taken from a pool of 1,024, and puts them back afterwards, so later rounds grow them further. That way the rule learns to keep the worm, not only to reach it. Two of the 8 are cut before they grow on, so it also learns to regrow. The growing rule at the top trained without the pool, and the persisting rule without the cuts.</li>
+        <li><strong>Repeat.</strong> That is one round of training, and it is repeated thousands of times. Each round grows 8 worms taken from a pool of 1,024, and puts them back afterwards, so later rounds grow them further. That way the rule learns to keep the worm, not only to reach it. Two of the 8 are cut before they grow on, so it also learns to regrow. The demo's growing rule trained without the pool, and its persisting rule without the cuts.</li>
       </ol>
       <figure class="learning">
         <figcaption><strong>Training</strong> what the rule grows from a seed in 96 steps, after more and more rounds of training</figcaption>
         <div id="learning-strip" class="learning-strip"></div>
         <canvas id="learning-loss" aria-label="The training loss, falling over the rounds of training"></canvas>
       </figure>
+    </section>
 
-      <h3>Technical details</h3>
+    <section class="page" id="measures" data-pages="experiments" aria-labelledby="experiments-title">
+      <h2 id="experiments-title" class="visually-hidden">Experiments</h2>
+      <p class="intro">Measurements of the demo&rsquo;s three rules, made in PyTorch on the 72×72 grid they trained on, without the walls of the demo&rsquo;s slots, by <a href="https://github.com/mkobak/morphopixels/blob/main/experiments/13_measures.py">experiments/13_measures.py</a>. Point at a chart to read its values, or open the numbers below it.</p>
+
+      <h3>How long a worm lasts</h3>
+      <p class="intro">Each rule grew 32 worms from the seed and ran them, uncut, for 10,000 steps, a hundred times as long as a round of training. The loss is the one training lowers: the mean squared difference from the target&rsquo;s colour and alpha over the whole grid, where an empty grid scores 0.034. At step 96, the end of its training window, the growing rule is the closest of the three to the target. Then it keeps growing: by step 600 it is further from the target than an empty grid, and its values keep climbing. The persisting and regenerating rules settle by step 200 and hold their worms to the end: training from the pool is what makes a worm last.</p>
+      <figure class="chart">
+        <figcaption><strong>Uncut worms over 10,000 steps</strong> median loss of 32 worms per rule; the band holds the middle half</figcaption>
+        <div class="chart-legend" aria-hidden="true"></div>
+        <canvas id="long-runs" role="img" aria-label="The median loss of each rule over 10,000 steps, on log scales. All three start at the loss of an empty grid. The growing rule is lowest at step 96, then rises past the empty grid near step 600 and on to about 50. The persisting and regenerating rules settle near 6 and 20 millionths by step 200 and stay there."></canvas>
+        <details class="numbers">
+          <summary>The numbers</summary>
+          <div class="table-scroll"><table class="data-table" id="long-runs-table"></table></div>
+        </details>
+      </figure>
+
+      <h3>How small a piece regrows</h3>
+      <p class="intro">Grown worms were cut straight across the body, keeping a piece of 1% to 40% of their cells: from the head end, the middle of the trunk or the tail end. A piece counts as whole if, after 1,000 steps, it has grown a worm with a loss below 0.005, wherever on the grid that worm lies. The regenerating rule, whose training cuts never kept less than 10% of the body, regrows tail pieces from 3% of the cells and head pieces from 7.5%, each where the worm was. A run of 4 cells across the middle of the body is enough for both rules trained from the pool: the middle is where the seed sits, and a few of its cells seem to grow a worm much as the seed does. The persisting rule, never cut in training, loses every head piece of up to 7.5% and every tail piece of up to 10%. Larger ones regrow a whole worm, but around themselves, as if from a seed, up to 15 cells from where the worm was. The growing rule&rsquo;s pieces never become whole.</p>
+      <figure class="chart">
+        <figcaption><strong>Pieces that regrow a whole worm</strong> 64 pieces per point, after 1,000 steps</figcaption>
+        <div class="chart-legend" aria-hidden="true"></div>
+        <canvas id="pieces" role="img" aria-label="Three small charts, for head, trunk and tail pieces, of the share of pieces that regrow a whole worm against the share of the worm&rsquo;s cells they kept, from 1% to 40%, for each rule. The regenerating rule regrows tail pieces from 3% and head pieces from 7.5%, the persisting rule head and tail pieces from 10% to 20%, and both regrow trunk pieces from 1%. The growing rule regrows none."></canvas>
+        <details class="numbers">
+          <summary>The numbers</summary>
+          <div class="table-scroll"><table class="data-table" id="pieces-table"></table></div>
+        </details>
+      </figure>
+
+      <h3>What the hidden numbers hold</h3>
+      <p class="intro">No single channel is a head-to-tail gradient: the closest, channel 9, correlates −0.61 with the position along the body, and a straight-line fit on all 12 reads only 66% of the position, against 99.5% for the small network of the demo&rsquo;s Position view, so the map of the body is spread over the channels, and not along straight lines. Next to a fresh cut, the channels shift by up to half their spread within about 15 steps, towards the end the piece must grow, and settle again by step 40: in a head piece, channels 1 and 7 move towards their values at the tail, and in a tail piece, channels 2 and 9 towards their values at the head. None is unused: each varies across the worm and shifts at a cut, and while the worm stays whole with channel 2, 5 or 12 held at 0 for 400 steps, without any other it loses its shape; without 4, 10 or 11 it overgrows, and without 8 until its numbers blow up.</p>
+      <figure class="chart">
+        <figcaption>
+          <strong>The 12 hidden channels of the regenerating rule</strong> 32 grown worms
+          <span class="hint">
+            <button type="button" aria-label="About the columns" aria-describedby="channels-hint">i</button>
+            <span class="hint-text" id="channels-hint" role="tooltip">
+              <span><strong>Spread</strong>: the channel&rsquo;s standard deviation over the solid cells of grown worms.</span>
+              <span><strong>r with position</strong>: its correlation with how far along the body a cell lies, 0 at the head and 1 at the tail. Negative: higher towards the head.</span>
+              <span><strong>Position explains</strong>: the share of its variance that the position along the body explains, whatever the shape of its profile from head to tail.</span>
+              <span><strong>Cut</strong>: the worms are cut in two across the middle. For the piece that kept the head and the piece that kept the tail: the largest change of the channel next to the cut in the first 60 steps, beyond its change away from the cut, in units of its spread, and the step it came at.</span>
+              <span><strong>Silenced</strong>: what the worm becomes after the channel is held at 0 for 400 steps. Whole: a loss below 0.005.</span>
+            </span>
+          </span>
+        </figcaption>
+        <div class="table-scroll"><table class="data-table" id="channels-table"></table></div>
+      </figure>
+    </section>
+
+    <section class="page" data-pages="details" aria-labelledby="details-title">
+      <h2 id="details-title" class="visually-hidden">Technical details</h2>
       <dl class="specs">
         <dt>Model</dt>
         <dd>16 channels per cell: RGBA and 12 hidden. Perception: each channel through three fixed 3×3 filters, identity, Sobel x and Sobel y, so 48 numbers. Update: 48 → 128 with ReLU → 16, as two 1×1 convolutions with 8,336 weights, the last layer starting at zero. Each cell updates with probability 0.5; the alive mask zeroes a cell unless the largest alpha in its 3×3 neighbourhood is above 0.1.</dd>
         <dt>Training</dt>
-        <dd>PyTorch on an Apple Silicon GPU. Batches of 8 worms from a pool of 1,024, grown for 64 to 96 steps, against a 40-cell-tall target on a 72×72 grid. The loss is the mean squared error of RGBA. Adam with a learning rate of 0.002, then 0.0002 after 2,000 rounds; each rule stops by itself once its loss stops falling. The regenerating rule took 21,000 rounds, runtime of about an hour; the growing and persisting rules took 30,000 and 28,000 rounds, about two and a half hours each while training side by side.</dd>
+        <dd>PyTorch on an Apple Silicon GPU. Each round grows 8 worms for 64 to 96 steps on a 72×72 grid, around a 40-cell-tall target, and the loss is the mean squared error of RGBA over the whole grid. Adam with a learning rate of 0.002, then 0.0002 from round 2,000. The growing rule starts every round from the seed. The other two draw their 8 worms from a pool of 1,024 earlier results and put them back afterwards, with the worst replaced by a seed. For the regenerating rule, the best of the 8 then loses a disc of cells, 4 to 14 cells in radius, centred anywhere in the middle half of the grid, so it sometimes misses the worm; the second best is cut along a straight line at a random angle, and keeps the side holding 10% to 60% of the body. The persisting rule never saw damage.</dd>
+        <dt>Stopping</dt>
+        <dd>After the drop in learning rate, the losses are split into blocks of 1,000 rounds, and training stops once three blocks in a row have a median loss no more than 5% below the best block's, or after 30,000 rounds. Medians keep the high losses of freshly cut worms from deciding. The regenerating rule stopped after 21,000 rounds, in about an hour; the persisting rule stopped after 28,000 and the growing rule ran all 30,000, about two and a half hours each while training side by side.</dd>
         <dt>In the browser</dt>
-        <dd>Each step of the whole grid is one call to <a href="https://onnxruntime.ai/">ONNX Runtime Web</a>, on the CPU through WebAssembly, in one thread: threads need cross-origin isolation, which GitHub Pages can't turn on. The model, exported from PyTorch, holds the perception, the network and the alive mask; the coin flips are drawn in JavaScript and passed in. A step takes about 1.5 ms for one worm on a 60×60 grid and 12 ms for 18 worms on 162×162, so no GPU is needed.</dd>
+        <dd>Each step of the whole dish is one call to <a href="https://onnxruntime.ai/">ONNX Runtime Web</a>, on the CPU through WebAssembly, in one thread: threads need cross-origin isolation, which GitHub Pages can't turn on. The model, exported from PyTorch, holds the perception, the network and the alive mask, and takes a grid of any height and width: a cell sees only its 3×3 neighbourhood, never where it is or how large the grid is. The coin flips are drawn in JavaScript and passed in, and so are 48 perception gains, which block a channel's signal when its two neighbour differences get 0. Silencing and flipping change the numbers between steps. The position view is a network of 12 inputs, 32 ReLU units and one output, fit at export to the position along the body of the cells of 8 grown worms. A step takes about 1.5 ms for one worm on a 64×64 grid and 9 ms for 8 worms on 148×148, so no GPU is needed.</dd>
+        <dt>The dish</dt>
+        <dd>All worms of a dish share one grid, so one call steps them all. Each grows in a walled slot of 62×35 cells: after every step, the cells outside the slots are cleared, and at least 2 empty cells between slots keep worms from sensing each other. The slot is smaller than the 72×72 training grid, so that more worms fit on a grid that steps quickly, but leaves room for what cut pieces of the persisting rule grow: up to 12 cells beyond where the head was. The grid is just large enough for its slots: 64×64 for one worm, 148×148 for the most, 8. A cut moves the pieces to slots of their own. The Treat page has a dish of its own, whose slots are 72×72 with the worm where it trained, so that treated worms can grow in odd ways; it holds up to 4 worms.</dd>
       </dl>
     </section>
 
-    <section id="biology" class="how" aria-labelledby="biology-title">
-      <h2 id="biology-title">Biology and limits</h2>
+    <section class="page" data-pages="biology" aria-labelledby="biology-title">
+      <h2 id="biology-title" class="visually-hidden">Biology and limits</h2>
       <p class="intro">Planarians are flatworms that regrow whatever they lose. The model was trained to do the same with a picture of one. Some of what it does echoes the real animal, and much of the biology is missing.</p>
 
       <h3>The real planarian</h3>
@@ -147,7 +258,7 @@
       </ul>
 
       <h3>What the model shares</h3>
-      <p class="intro">One small rule runs in every cell, and each cell sees only its neighbours. Nothing outside the cells holds the plan of the body. The 12 hidden numbers serve as the cells' memory: they differ from head to tail, and those along a fresh cut change first, within a few steps.</p>
+      <p class="intro">One small rule runs in every cell, and each cell sees only its neighbours. Nothing outside the cells holds the plan of the body. The 12 hidden numbers serve as the cells' memory: they differ from head to tail, and next to a fresh cut they shift within a few steps towards the values of the end the piece must grow.</p>
 
       <h3>What it leaves out</h3>
       <ul class="points">

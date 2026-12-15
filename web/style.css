@@ -15,6 +15,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--background);
@@ -54,8 +58,53 @@ h1 svg {
 }
 
 .lead {
-  margin: 0 0 24px;
+  margin: 0 0 18px;
   color: var(--secondary);
+}
+
+/* The parts of the page, one shown at a time: links in a row, the current one underlined. On a narrow
+   screen the row scrolls sideways. */
+.tabs {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--grid);
+}
+
+.tabs a {
+  flex: none;
+  padding: 6px 0 9px;
+  border-bottom: 2px solid transparent;
+  color: var(--secondary);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  color: var(--text);
+}
+
+.tabs a[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.tabs a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A tab's shorter name, for narrow screens. */
+.short-name {
+  display: none;
+}
+
+.page-intro {
+  margin: 0 0 16px;
+  font-size: 15px;
 }
 
 .panels {
@@ -109,18 +158,50 @@ figcaption strong {
   gap: 6px;
 }
 
-.memory-pca {
+.memory-big {
   grid-column: span 2;
   grid-row: span 2;
 }
 
-.memory-pca,
+.memory-big,
 .channel {
   position: relative;
 }
 
-/* Each view's name, small, in its top left corner. */
-.memory-views span {
+/* A channel's square is a button, which only treatment mode turns on. */
+.channel {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.channel:disabled {
+  opacity: 1;
+}
+
+.channel:hover {
+  background: none;
+}
+
+.channel:active {
+  transform: none;
+}
+
+.treating .channel:hover canvas,
+.channel:focus-visible canvas {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.channel:focus-visible {
+  outline: 0;
+}
+
+/* Each channel's number, small, in its top left corner. */
+.view-name {
   position: absolute;
   top: 3px;
   left: 5px;
@@ -128,6 +209,73 @@ figcaption strong {
   line-height: 1;
   color: var(--secondary);
   pointer-events: none;
+}
+
+/* What a channel is treated with, in its bottom left corner. */
+.badge {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  padding: 2px 4px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.badge:empty {
+  display: none;
+}
+
+/* The large square's two views, chosen in its top left corner. */
+.view-switch {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: flex;
+  gap: 2px;
+}
+
+.view-switch button {
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.view-switch button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.view-switch button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* The colours of the position view, from head to tail, in the large square's bottom left corner. */
+.position-key {
+  position: absolute;
+  bottom: 5px;
+  left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--secondary);
+  pointer-events: none;
+}
+
+.position-key i {
+  width: 56px;
+  height: 6px;
+  background: linear-gradient(to right, #1757ac, #519ced, #b6d5f8, #efefef, #f7b6b6, #ec4647, #a82a2b);
 }
 
 .controls {
@@ -172,18 +320,19 @@ legend,
   opacity: 0;
 }
 
-.choice span {
+.segments span {
   display: block;
   padding: 5px 14px;
   color: var(--secondary);
   font-size: 14px;
   font-weight: 500;
   text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 120ms, color 120ms;
 }
 
-.choice span:hover {
+.segments span:hover {
   color: var(--text);
 }
 
@@ -205,10 +354,105 @@ input[type="range"]:focus-visible {
   font-size: 14px;
 }
 
-.note {
-  margin: 6px 0 0;
+/* The treatments, above the dish: the choice, the wash-out and the examples in one row. */
+.treat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 24px;
+  margin-bottom: 18px;
+}
+
+.group-name {
+  display: block;
+  margin-bottom: 6px;
   font-size: 13px;
   color: var(--secondary);
+}
+
+.examples .buttons {
+  flex-wrap: wrap;
+}
+
+.examples button {
+  flex: none;
+}
+
+/* A hint: a small round "i" whose text opens below it, over whatever is there. hints.js opens it and
+   keeps it inside the window. */
+.hint {
+  position: relative;
+  display: inline-block;
+  margin-left: 2px;
+  vertical-align: 1px;
+}
+
+.hint button {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--axis);
+  border-radius: 50%;
+  background: var(--background);
+  color: var(--secondary);
+  font: italic 600 11px/14px Georgia, "Times New Roman", serif;
+  text-align: center;
+}
+
+.hint button:hover,
+.hint.open button {
+  border-color: var(--accent);
+  background: var(--background);
+  color: var(--accent);
+}
+
+.hint button:active {
+  transform: none;
+}
+
+.hint-text {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 10;
+  display: none;
+  padding: 10px 12px;
+  border: 1px solid var(--axis);
+  background: var(--background);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Fills the gap above the text, so that the pointer can move from the button onto the text. */
+.hint-text::before {
+  position: absolute;
+  top: -9px;
+  right: 0;
+  left: 0;
+  height: 9px;
+  content: "";
+}
+
+.hint.open .hint-text {
+  display: block;
+}
+
+.hint-text > span {
+  display: block;
+}
+
+.hint-text > span + span {
+  margin-top: 6px;
+}
+
+.hint-text strong {
+  font-weight: 600;
 }
 
 .buttons {
@@ -340,29 +584,17 @@ button.primary:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.how {
-  margin-top: 56px;
-  padding-top: 8px;
-  border-top: 1px solid var(--grid);
-}
-
-.how h2 {
-  margin: 16px 0 4px;
-  font-size: 22px;
-  font-weight: 600;
-}
-
-.how h3 {
-  margin: 52px 0 8px;
+.page h3 {
+  margin: 48px 0 8px;
   font-size: 17px;
   font-weight: 600;
 }
 
-.how h2 + h3 {
-  margin-top: 24px;
+.page h2 + h3 {
+  margin-top: 4px;
 }
 
-.how .intro,
+.page .intro,
 .learning-steps {
   margin: 0 0 22px;
   color: var(--secondary);
@@ -609,6 +841,84 @@ button.primary:hover {
   margin-top: 12px;
 }
 
+/* The charts of the Experiments part. */
+.chart {
+  margin: 0;
+}
+
+.chart figcaption {
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.chart-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.chart canvas {
+  display: block;
+  width: 100%;
+}
+
+#long-runs {
+  height: 280px;
+}
+
+.numbers {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.numbers summary {
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.data-table th,
+.data-table td {
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--grid);
+  text-align: right;
+}
+
+.data-table th:first-child,
+.data-table .text {
+  text-align: left;
+}
+
+.data-table thead th {
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.data-table tbody th {
+  font-weight: 400;
+}
+
 footer {
   margin-top: 56px;
   padding-top: 16px;
@@ -623,6 +933,23 @@ footer p {
 
 a {
   color: var(--accent);
+}
+
+@media (max-width: 480px) {
+  /* The six tabs don't fit in one row on a phone: they wrap, so that none is hidden. */
+  .tabs {
+    flex-wrap: wrap;
+    gap: 0 16px;
+    overflow-x: visible;
+  }
+
+  .long-name {
+    display: none;
+  }
+
+  .short-name {
+    display: inline;
+  }
 }
 
 @media (max-width: 680px) {

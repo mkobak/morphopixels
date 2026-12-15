@@ -3,12 +3,12 @@
 
 import { VERSION, caStep, loadRule } from "./automaton.js";
 import { ALIVE_THRESHOLD, INPUTS, SOBEL_X, SOBEL_Y, UNITS, filter, followCell } from "./cell.js";
-import { ALPHA, CHANNELS, Dish, WORM } from "./dish.js";
+import { ALPHA, CHANNELS, Dish, SNUG_WORM } from "./dish.js";
 
-const TEXT = "#191919";
-const SECONDARY = "#666666";
-const GRID = "#e7e7e7";
-const AXIS = "#c2c2c2";
+export const TEXT = "#191919";
+export const SECONDARY = "#666666";
+export const GRID = "#e7e7e7";
+export const AXIS = "#c2c2c2";
 const ACCENT = "#b8500a";
 // Blue below zero, grey at zero, red above; and white to dark blue for values that can't be negative.
 export const DIVERGING = ["#1757ac", "#519ced", "#b6d5f8", "#efefef", "#f7b6b6", "#ec4647", "#a82a2b"];
@@ -32,7 +32,7 @@ const CHANGE_RANGE = 0.5; // proposed changes beyond this are drawn as far as th
 
 // A canvas sized for the screen's pixel ratio, with drawing in CSS pixels. A picture canvas
 // is drawn at the design size, scaled to fit the width, but no more than LARGEST.
-function prepare(canvas, design = null) {
+export function prepare(canvas, design = null) {
   const ratio = window.devicePixelRatio || 1;
   const width = canvas.clientWidth;
   const scale = design ? Math.min(LARGEST, width / design.width) : 1;
@@ -59,7 +59,7 @@ function along(colours, t) {
 const diverging = (value, range) => along(DIVERGING, 0.5 + value / (2 * range));
 const sequential = (value, range) => along(SEQUENTIAL, value / range);
 
-function write(context, text, x, y, options = {}) {
+export function write(context, text, x, y, options = {}) {
   const { align = "left", colour = TEXT, size = 12, weight = 400, baseline = "middle" } = options;
   context.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   context.fillStyle = colour;
@@ -132,8 +132,8 @@ const STEPS = [
     title: "A cell is 16 numbers",
     text:
       "Four of them are what you see: red, green, blue and alpha, which is how opaque the cell is. The " +
-      "other 12 are hidden channels. The cell uses them as a memory; the Memory panel at the top shows them " +
-      "as colours. The whole grid is an image with 16 channels instead of the usual 4. None of the 16 " +
+      "other 12 are hidden channels. The cell uses them as a memory; the Memory panel of the demo shows " +
+      "them as colours. The whole grid is an image with 16 channels instead of the usual 4. None of the 16 " +
       "numbers is held to a range: while the worm grows, alpha often rises above 1. Only the drawing clips " +
       "it, so anything above 1 looks fully opaque.",
     draw: drawState,
@@ -232,7 +232,7 @@ function drawState(context, { own }) {
   );
 }
 
-function axisLine(context, x, y, width) {
+export function axisLine(context, x, y, width) {
   context.fillStyle = AXIS;
   context.fillRect(x, y, width, 1);
 }
@@ -373,7 +373,7 @@ function drawChange(context, { change }, coins) {
 }
 
 // A new path holding one square, centred on (x, y), with sides twice `half`: markers are cells too.
-function square(context, x, y, half) {
+export function square(context, x, y, half) {
   context.beginPath();
   context.rect(x - half, y - half, 2 * half, 2 * half);
 }
@@ -508,7 +508,7 @@ export class Walkthrough {
 
   // A seed, which grows into a worm.
   newWorm() {
-    const shape = WORM;
+    const shape = SNUG_WORM;
     this.dish = new Dish(shape);
     const [spot] = this.dish.slots;
     // Two rows above where the body grows from: inside the grown body, a little above its middle.
@@ -768,8 +768,8 @@ export async function showLearning() {
     highlight(nearest);
   });
   chart.addEventListener("pointerleave", () => highlight(null));
-  window.addEventListener("resize", () => drawLoss(chart, data, current));
-  drawLoss(chart, data, null);
+  // Drawn again whenever its width changes, as when the window is resized or its part of the page is shown.
+  new ResizeObserver(() => drawLoss(chart, data, current)).observe(chart);
 }
 
 const LOSS_MARGIN = { left: 56, right: 12, top: 26, bottom: 34 };
