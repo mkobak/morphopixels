@@ -271,11 +271,11 @@
         </div>
         <div>
           <dt>Training</dt>
-          <dd>PyTorch on an Apple Silicon GPU. Each iteration runs 8 worms for 64–96 steps on a 72×72 grid against a 40-cell-tall target (full-grid RGBA MSE), using Adam at lr 2e-3 dropping to 2e-4 at iteration 2,000. Growing always starts from the seed; Persisting and Regenerating sample from a 1,024-worm replay pool, replacing the worst grid with a seed. Regenerating also damages the two best grids per batch: one loses a random disc (radius 4–14 cells in the central half of the grid), and the second keeps 10%–60% of the body along a random straight cut.</dd>
+          <dd>PyTorch on an Apple Silicon GPU. Each iteration runs 8 worms for 64–96 steps on a 72×72 grid against a 40-cell-tall target (full-grid RGBA MSE), using Adam at a learning rate of 2e-3, dropping to 2e-4 at iteration 2,000. Growing always starts from the seed; Persisting and Regenerating sample from a 1,024-worm replay pool, replacing the worst grid with a seed. Regenerating also damages the two best grids per batch: one loses a random disc (radius 4–14 cells in the central half of the grid), and the second keeps 10%–60% of the body along a random straight cut.</dd>
         </div>
         <div>
           <dt>Stopping</dt>
-          <dd>After the lr drop, losses are grouped into 1,000-iteration blocks; training stops once three consecutive blocks fail to beat the best block median by at least 5% (or at 30,000 iterations). Medians prevent freshly damaged batches from skewing the stop check. Regenerating stopped at 21,000 iterations (~1 hour), Persisting at 28,000, and Growing hit 30,000.</dd>
+          <dd>After the learning-rate drop, losses are grouped into 1,000-iteration blocks; training stops once three consecutive blocks fail to beat the best block median by at least 5% (or at 30,000 iterations). Medians prevent freshly damaged batches from skewing the stop check. Regenerating stopped at 21,000 iterations (~1 hour), Persisting at 28,000, and Growing hit 30,000.</dd>
         </div>
         <div>
           <dt>In the browser</dt>
