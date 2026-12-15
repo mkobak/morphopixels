@@ -34,8 +34,8 @@ const EXAMPLES = [
     washAfter: 400,
     watchAfter: 600,
     note:
-      "Channel 9 is silenced in a grown worm for 400 steps. The head fades and the body stretches; after " +
-      "the wash-out, the head grows back. Now and then the stretched tail end grows a second worm as well.",
+      "Silencing channel 9 for 400 steps erases the head and stretches the body. After wash-out, " +
+      "the head regrows, occasionally alongside a second worm from the stretched tail.",
   },
   {
     name: "Two worms from one",
@@ -43,9 +43,9 @@ const EXAMPLES = [
     washAfter: 200,
     watchAfter: 600,
     note:
-      "Channel 3's signal is blocked for 200 steps. Usually the worm splits into two side by side, which " +
-      "stay two after the wash-out: the change outlasts the treatment, as the second head of a planarian " +
-      "treated with octanol does. Cells update at random, so no two runs are the same.",
+      "Blocking channel 3's neighbour signal for 200 steps usually splits the worm in two. Both worms " +
+      "persist after wash-out, echoing the permanent two-headed phenotype in octanol-treated planarians. " +
+      "Because updates are stochastic, exact outcomes vary.",
   },
   {
     name: "Overgrowth",
@@ -53,8 +53,8 @@ const EXAMPLES = [
     washAfter: 400,
     watchAfter: 600,
     note:
-      "Channel 4 is silenced for 400 steps, and the tissue grows until it fills its slot. After the " +
-      "wash-out, the mass breaks up into many small worms.",
+      "Silencing channel 4 for 400 steps triggers uncontrolled growth until tissue fills the slot. " +
+      "After wash-out, the mass breaks up into multiple small worms.",
   },
 ];
 
@@ -344,7 +344,7 @@ function showProgress() {
   const text =
     stepCount < exampleEnd
       ? `Step ${stepCount.toLocaleString("en")} of ${exampleEnd.toLocaleString("en")}`
-      : "The example is over, and paused.";
+      : "Example complete (paused).";
   if (exampleProgress.textContent !== text) exampleProgress.textContent = text;
 }
 
@@ -490,13 +490,13 @@ function showStatus() {
   const bodies = dish.countBodies();
   const { name, maxBodies } = dish.shape;
   const full = dish.slots.length === maxBodies;
-  const count = `${bodies} ${name}${bodies === 1 ? "" : "s"}${full ? " (the dish is full)" : ""}`;
+  const count = `${bodies} ${name}${bodies === 1 ? "" : "s"}${full ? " (dish full)" : ""}`;
   const pace = demo.running ? `${demo.stepTimes.length} steps/s` : "paused";
   // While treating, one slot can hold several worms, so the count of slots would mislead.
-  const shown = demo.treating ? (full ? "the dish is full · " : "") : `${count} · `;
+  const shown = demo.treating ? (full ? "dish full · " : "") : `${count} · `;
   let text = `${shown}step ${stepCount} · ${pace}`;
   if (demo.example) showProgress();
-  if (stepCount < demo.fastUntil) text += ", growing quickly from the seed";
+  if (stepCount < demo.fastUntil) text += ", fast-growing from seed";
   if (demo.treatedFrom !== null) {
     const treated = treatments
       .map((treatment, k) => treatment && `${k + 1} ${treatment === "block" ? "signal blocked" : "silenced"}`)
@@ -506,9 +506,7 @@ function showStatus() {
     text += ` · washed out ${stepCount - demo.washedAt} steps ago`;
   }
   if (demo.blownUp) {
-    text =
-      "Some cells' numbers have passed 100, far beyond anything the rule was trained on: the tissue blew up. " +
-      "Restart to grow a new worm.";
+    text = "Cell values exceeded 100 (numerical divergence). Click Restart to grow a new worm.";
   }
   if (status.textContent !== text) status.textContent = text;
 }
@@ -581,16 +579,13 @@ function describeMemory() {
   const total = Math.round(100 * model.colours.explained.reduce((sum, share) => sum + share, 0));
   const fit = (100 * model.position.fit).toFixed(1);
   document.querySelector("#memory-pca-hint").textContent =
-    "colours the large square by the first three principal components of the 12 hidden numbers, as red, " +
-    "green and blue. They are fit once on grown worms of this rule and then kept fixed, so a colour means " +
-    `the same at every step and after every cut. Together they explain ${total}% of the hidden numbers' ` +
-    `variance (${shares.join("%, ")}%).`;
+    "projects the 12 hidden channels onto their top 3 principal components (R, G, B), fit once on " +
+    `intact worms and kept fixed across steps and cuts. Together they explain ${total}% of variance ` +
+    `(${shares.join("%, ")}%).`;
   document.querySelector("#memory-position-hint").textContent =
-    "colours it by where along the body the cell's 12 hidden numbers place it: blue at the head end, grey " +
-    "in the middle, red at the tail end. A small network, fit once on 8 grown worms of this rule and then " +
-    `kept fixed, reads the position from the numbers. On other grown worms, it explains ${fit}% of the ` +
-    "position's variance. It learned only from intact worms, so after a cut or a treatment, its colours are " +
-    "an extrapolation: they show what the numbers hold, not whether the rule makes use of it.";
+    "maps each cell's 12 hidden channels to head-to-tail position (blue = head, grey = middle, red = tail) " +
+    `using a fixed 12→32→1 network fit on 8 intact worms (${fit}% held-out variance explained). Because it ` +
+    "was trained only on intact worms, post-cut and treated colours are extrapolations.";
 }
 
 // Pointer position in cell units.
@@ -658,7 +653,7 @@ function setRunning(running) {
 // Every speed slider shows its value next to its name, and tells screen readers the unit.
 function showSliderValue(input) {
   input.closest(".slider").querySelector("output").textContent = `${input.value} steps/s`;
-  input.setAttribute("aria-valuetext", `${input.value} step${input.value === "1" ? "" : "s"} a second`);
+  input.setAttribute("aria-valuetext", `${input.value} step${input.value === "1" ? "" : "s"} per second`);
 }
 for (const input of document.querySelectorAll(".slider input")) {
   input.addEventListener("input", () => showSliderValue(input));

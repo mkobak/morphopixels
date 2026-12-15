@@ -131,11 +131,9 @@ const STEPS = [
     name: "State",
     title: "A cell is 16 numbers",
     text:
-      "Four of them are what you see: red, green, blue and alpha, which is how opaque the cell is. The " +
-      "other 12 are hidden channels. The cell uses them as a memory; the Memory panel of the demo shows " +
-      "them as colours. The whole grid is an image with 16 channels instead of the usual 4. None of the 16 " +
-      "numbers is held to a range: while the worm grows, alpha often rises above 1. Only the drawing clips " +
-      "it, so anything above 1 looks fully opaque.",
+      "Four channels are visible (red, green, blue, and alpha/opacity); the other 12 are hidden memory " +
+      "channels shown in the Memory panel. The grid is just a 16-channel image. Values are unclamped " +
+      "during updates (alpha often exceeds 1 while growing) and only clipped when rendered.",
     draw: drawState,
     reading: ({ own }) =>
       own[ALPHA] > ALIVE_THRESHOLD
@@ -149,11 +147,10 @@ const STEPS = [
     name: "Perceive",
     title: "It sees only its 8 neighbours",
     text:
-      "For each of its 16 numbers, the cell looks at its own value and at two differences around it: right " +
-      "minus left, and below minus above. Neighbours at the sides count twice as much as those at the " +
-      "corners. These are the Sobel filters of image processing, which measure how steeply a value " +
-      "changes. They are fixed, not learned. The picture shows them for alpha on the left, and all 48 " +
-      "numbers the cell sees, 3 for each of its 16, on the right.",
+      "For each of the 16 channels, the cell reads its own value plus horizontal and vertical Sobel " +
+      "gradients (right minus left, below minus above, with side neighbours weighted 2× corners). These " +
+      "3×3 filters are fixed, giving 48 inputs per cell, shown for alpha on the left, and all 48 values " +
+      "on the right.",
     draw: drawPerception,
     reading: ({ inputs }) =>
       `Alpha: own ${inputs[3 * ALPHA].toFixed(2)}, right minus left ${inputs[3 * ALPHA + 1].toFixed(2)}, ` +
@@ -163,45 +160,42 @@ const STEPS = [
     name: "Decide",
     title: "The same small network runs in every cell",
     text:
-      "The 48 numbers go into 128 units. Each unit adds them up, each with its own weight, and turns a sum " +
-      "below zero into 0 (a ReLU). From the units, 16 more weighted sums give a change for each of the " +
-      "cell's 16 numbers. All cells share the same 8,336 weights and differ only in what they see, so on " +
-      "the whole grid at once, this network is two 1×1 convolutions.",
+      "The 48 perception values pass through a 128-unit ReLU hidden layer to predict 16 state updates. " +
+      "Every cell shares the exact same 8,336 weights and differs only in its local inputs, implemented " +
+      "across the full grid as two 1×1 convolutions.",
     draw: drawNetwork,
-    reading: ({ units }) => `Units above zero for this cell: ${units.filter((u) => u > 0).length} of ${UNITS}.`,
+    reading: ({ units }) => `Active ReLU units: ${units.filter((u) => u > 0).length} of ${UNITS}.`,
   },
   {
     name: "Update",
     title: "It proposes a change, and a coin decides",
     text:
-      "Where the body is already right, the proposed change is tiny; where something is missing, it is " +
-      "large. In each step, a coin flip decides whether the cell adds the change to its numbers: each cell " +
-      "updates with a probability of 0.5, the fire rate. So the cells don't all act at the same moment, " +
-      "much like real cells, which share no clock.",
+      "Proposed updates are tiny where tissue already matches the target and large next to a wound. At " +
+      "each step, an independent coin flip (fire rate 0.5) decides whether the cell applies its update, " +
+      "keeping cells asynchronous rather than globally clocked.",
     draw: drawChange,
     reading: ({ change, own }) => {
       let largest = 0;
       change.forEach((v, c) => (Math.abs(v) > Math.abs(change[largest]) ? (largest = c) : null));
       const size = Math.abs(change[largest]);
       if (own[ALPHA] <= ALIVE_THRESHOLD && size > 0) {
-        return `An empty cell proposes a change too, at most ${size.toFixed(3)}, but part 5 throws it away.`;
+        return `Empty cells still compute a delta (up to ${size.toFixed(3)}), which step 5 zeroes out.`;
       }
-      return `Largest proposed change: ${size.toFixed(size < 0.01 ? 4 : 3)}, for ${NAMES[largest]}.`;
+      return `Largest proposed change: ${size.toFixed(size < 0.01 ? 4 : 3)} (${NAMES[largest]}).`;
     },
   },
   {
     name: "Alive mask",
     title: "Only cells next to the body stay alive",
     text:
-      "A cell stays alive only if the largest alpha in its 3×3 neighbourhood, its own included, is above " +
-      "0.1, both before and after the change. Otherwise all 16 of its numbers are set to 0, whatever the " +
-      "network proposed. This alive mask keeps the background empty and removes stray crumbs. Then every " +
-      "cell starts again from part 1, in the next step.",
+      "A cell stays alive only if the maximum alpha in its 3×3 neighbourhood (including itself) exceeds " +
+      "0.1 both before and after the update. Otherwise all 16 channels reset to 0, keeping empty space " +
+      "clean and pruning stray debris.",
     draw: drawAlive,
     reading: ({ largest }) =>
       largest > ALIVE_THRESHOLD
-        ? `Largest alpha around this cell: ${largest.toFixed(2)}, above ${ALIVE_THRESHOLD}: it stays alive.`
-        : `Largest alpha around this cell: ${largest.toFixed(2)}, not above ${ALIVE_THRESHOLD}: it is set to 0.`,
+        ? `Max neighbourhood alpha: ${largest.toFixed(2)} (>${ALIVE_THRESHOLD} → stays alive).`
+        : `Max neighbourhood alpha: ${largest.toFixed(2)} (≤${ALIVE_THRESHOLD} → zeroed).`,
   },
 ];
 
@@ -212,7 +206,7 @@ function drawState(context, { own }) {
   // What you see, 0 to 1.
   const visible = own.slice(0, ALPHA + 1);
   const scale = (bottom - top) / 1;
-  write(context, "what you see, 0 to 1", 0, 10, { colour: SECONDARY });
+  write(context, "visible, 0 to 1", 0, 10, { colour: SECONDARY });
   axisLine(context, 0, bottom, pitch * visible.length);
   bars(context, 0, bottom, pitch, visible, { scale, limit: 1.05, colourOf: (i) => CHANNEL_COLOURS[i] });
   visible.forEach((v, i) => write(context, LABELS[i], (i + 0.5) * pitch, bottom + 14, { align: "center" }));
@@ -383,7 +377,7 @@ function drawAlive(context, { patch, largest }) {
   const alpha = patch[ALPHA];
   let at = [1, 1];
   alpha.forEach((row, i) => row.forEach((v, j) => (v > alpha[at[0]][at[1]] ? (at = [i, j]) : null)));
-  write(context, "alpha of the cell and its neighbours", 0, 10, { colour: SECONDARY });
+  write(context, "alpha of cell and neighbours", 0, 10, { colour: SECONDARY });
   numberGrid(context, 0, 24, size, (i, j) => alpha[i][j], {
     fillOf: (i, j) => along(SEQUENTIAL, 0.4 * alpha[i][j]),
     outline: at,
@@ -400,7 +394,7 @@ function drawAlive(context, { patch, largest }) {
   const tick = { align: "center", colour: SECONDARY, size: 11 };
   write(context, `${ALIVE_THRESHOLD}`, x + ALIVE_THRESHOLD * width, y + 22, tick);
   write(context, "0", x, y + 22, tick);
-  write(context, largest > 1 ? "1 or more" : "1", x + width, y + 22, tick); // the marker stops at 1
+  write(context, largest > 1 ? "1+" : "1", x + width, y + 22, tick); // the marker stops at 1
   square(context, x + Math.min(Math.max(largest, 0), 1) * width, y, 7);
   context.fillStyle = alive ? ACCENT : "#ffffff";
   context.fill();
@@ -590,9 +584,9 @@ export class Walkthrough {
     show(this.readout, step.reading(values));
 
     let status = `Step ${this.steps.toLocaleString("en")}`;
-    if (this.growing) status += ", growing quickly from the seed.";
-    else if (!this.running) status += ", paused. Go one step at a time, or run.";
-    else status += `, running at ${this.speed.value} step${this.speed.value === "1" ? "" : "s"} a second.`;
+    if (this.growing) status += ", fast-growing from seed.";
+    else if (!this.running) status += ", paused.";
+    else status += `, ${this.speed.value} step${this.speed.value === "1" ? "" : "s"}/s.`;
     show(this.status, status);
     show(this.runButton, this.running ? "Pause" : "Run");
   }
@@ -740,7 +734,7 @@ export async function showLearning() {
     canvas.width = width;
     canvas.height = height;
     canvas.getContext("2d").drawImage(image, i * width, 0, width, height, 0, 0, width, height);
-    canvas.setAttribute("aria-label", `The worm grown by the rule after ${iteration} rounds of training`);
+    canvas.setAttribute("aria-label", `Worm grown after ${iteration} training iterations`);
     const caption = document.createElement("figcaption");
     const last = i === data.iterations.length - 1;
     caption.textContent = `${iteration.toLocaleString("en")}${last ? ", end" : ""}`;
@@ -811,7 +805,7 @@ function drawLoss(canvas, data, highlighted) {
     const label = p < 0 ? (10 ** p).toFixed(-p) : String(10 ** p);
     write(context, label, left - 8, y(10 ** p), { align: "right", size: 11, colour: SECONDARY });
   }
-  write(context, "loss, log scale", 0, 8, { size: 11, colour: SECONDARY });
+  write(context, "loss (log scale)", 0, 8, { size: 11, colour: SECONDARY });
   axisLine(context, left, height - bottom, width - left - right);
   // A tick label at each snapshot, from the right, skipping any that would touch the one after it.
   let after = Infinity;
@@ -821,7 +815,7 @@ function drawLoss(canvas, data, highlighted) {
     const label = tick >= 1000 ? `${Math.round(tick / 100) / 10}k` : `${tick}`;
     write(context, label, x(tick), height - bottom + 12, { align: "center", size: 10, colour: SECONDARY });
   }
-  write(context, "rounds of training (square-root scale)", width - right, height - 4, {
+  write(context, "training iterations (square-root scale)", width - right, height - 4, {
     align: "right",
     size: 11,
     colour: SECONDARY,
@@ -844,7 +838,7 @@ function drawLoss(canvas, data, highlighted) {
     context.lineWidth = 2;
     context.stroke();
     if (k === highlighted) {
-      const text = `${it.toLocaleString("en")} rounds · loss ${value.toPrecision(2)}`;
+      const text = `${it.toLocaleString("en")} iterations · loss ${value.toPrecision(2)}`;
       // Beside the dot, on the side with more room.
       const leftSide = px > width / 2;
       write(context, text, px + (leftSide ? -10 : 10), py - 14, {

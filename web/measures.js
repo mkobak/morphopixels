@@ -146,7 +146,7 @@ function drawLongRuns(canvas, data, hover) {
   for (let p = 0; 10 ** p <= steps.at(-1); p++) {
     write(context, (10 ** p).toLocaleString("en"), x(10 ** p), bottom + 12, { ...grey, align: "center" });
   }
-  write(context, "steps from the seed (log scale)", width - LONG.right, height - 4, {
+  write(context, "steps from seed (log scale)", width - LONG.right, height - 4, {
     ...grey,
     align: "right",
     baseline: "bottom",
@@ -162,7 +162,7 @@ function drawLongRuns(canvas, data, hover) {
   context.lineTo(width - LONG.right, y(data.long.empty));
   context.stroke();
   context.setLineDash([]);
-  write(context, "an empty grid", x(1) + 4, y(data.long.empty) - 8, grey);
+  write(context, "empty grid", x(1) + 4, y(data.long.empty) - 8, grey);
 
   const points = (run, key) => steps.map((step, i) => [step, run[key][i]]).filter(([s, v]) => s > 0 && v > 0);
   for (const rule of RULES) {
@@ -222,7 +222,7 @@ function longRunsTable(table, data) {
   const head = ["rule", ...shown.map((i) => `step ${steps[i].toLocaleString("en")}`)];
   const rows = RULES.map((rule) => {
     const run = data.rules[rule].long;
-    return [rule, ...shown.map((i) => `${loss(run.median[i])} (${loss(run.low[i])} to ${loss(run.high[i])})`)];
+    return [rule, ...shown.map((i) => `${loss(run.median[i])} (${loss(run.low[i])}–${loss(run.high[i])})`)];
   });
   fillTable(table, head, rows);
 }
@@ -294,7 +294,7 @@ function drawPieces(canvas, data, hover) {
     axisLine(context, plot.left, plot.bottom, plot.right - plot.left);
     const below = { ...grey, align: "center" };
     for (const share of SHARE_TICKS) write(context, percent(share), x(plot, share), plot.bottom + 12, below);
-    write(context, "share of the worm's cells kept (log scale)", (plot.left + plot.right) / 2, plot.bottom + 28, below);
+    write(context, "cells kept (log scale)", (plot.left + plot.right) / 2, plot.bottom + 28, below);
     for (const rule of RULES) {
       const whole = data.rules[rule].pieces[kind].whole;
       context.beginPath();
@@ -346,7 +346,7 @@ function piecesTable(table, data) {
 
 const signed = (value) => `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(2)}`;
 
-// The largest change next to a cut, in units of the channel's spread, and the step it came at.
+// The largest change next to a cut, in units of the channel's spread, and the step when it peaked.
 function peak(rows, k) {
   let best = 0;
   rows.forEach((row, t) => {
@@ -357,11 +357,11 @@ function peak(rows, k) {
 
 // What a worm becomes while one channel is held at 0, from its loss and its size against the target's.
 function outcome(loss, size, whole) {
-  if (loss === null || loss > 100) return "blows up";
+  if (loss === null || loss > 100) return "diverges";
   if (size < 0.05) return "dies";
-  if (size > 1.3) return `overgrows, ×${size.toFixed(1)}`;
-  if (size < 0.7) return `shrinks to ${Math.round(size * 100)}%`;
-  return loss < whole ? "stays whole" : "loses its shape";
+  if (size > 1.3) return `overgrows (×${size.toFixed(1)})`;
+  if (size < 0.7) return `shrinks (${Math.round(size * 100)}%)`;
+  return loss < whole ? "stays whole" : "deforms";
 }
 
 function channelsTable(table, data, rule) {
@@ -369,8 +369,8 @@ function channelsTable(table, data, rule) {
   const { head_piece: headPiece, tail_piece: tailPiece } = hidden.wound;
   const { silenced, blocked, regrown } = hidden;
   const head = [
-    "channel", "spread", "r with position", "position explains", "cut: head piece", "cut: tail piece",
-    "silenced", "blocked", "silenced at a cut: head piece", "silenced at a cut: tail piece",
+    "channel", "spread", "r with position", "position explains", "cut: head", "cut: tail",
+    "silenced", "blocked", "silenced at cut: head", "silenced at cut: tail",
   ];
   const rows = hidden.spread.map((spread, k) => [
     String(k + 1),
@@ -412,4 +412,3 @@ function fillTable(table, head, rows, textColumns = []) {
     });
   }
 }
-
