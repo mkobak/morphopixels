@@ -1,8 +1,8 @@
 // Draws the page's title in pixels: each letter from a small bitmap font, each pixel a square cell
 // with a thin gap around it, like the cells of the grid.
 //
-// The heading keeps its text for screen readers and search engines; the picture is hidden from
-// them. A letter the font lacks leaves the heading as plain text.
+// The title keeps its text for screen readers and search engines; the picture is hidden from
+// them. A letter the font lacks leaves the title as plain text.
 
 // Each letter is rows of "#" (a cell) and "." (none): 7 rows from the top of the capitals down to
 // the baseline, and for "p" 2 more below it.
@@ -22,8 +22,8 @@ const GLYPHS = {
 const ROWS = 9; // 7 down to the baseline, 2 below it
 const CELL = 0.8; // a cell's side, in pixels of the font: the rest is the gap
 
-function drawTitle(heading) {
-  const text = heading.textContent.trim();
+function drawTitle(title) {
+  const text = title.textContent.trim();
   if (![...text].every((letter) => letter in GLYPHS)) return;
   let path = "";
   let x = 0;
@@ -45,7 +45,8 @@ function drawTitle(heading) {
   shape.setAttribute("shape-rendering", "crispEdges");
   svg.append(shape);
   const words = Object.assign(document.createElement("span"), { className: "visually-hidden", textContent: text });
-  heading.replaceChildren(words, svg);
+  title.replaceChildren(words, svg);
 }
 
-drawTitle(document.querySelector("h1"));
+// The title is a link to the first part of the page.
+drawTitle(document.querySelector("h1 a"));
