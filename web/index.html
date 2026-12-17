@@ -72,7 +72,10 @@
     <div class="panels" data-pages="regrow perturb">
       <figure>
         <figcaption><strong>Body</strong> each cell&rsquo;s colour</figcaption>
-        <canvas id="body" aria-label="The cells in their own colours. Drag across a body to cut it."></canvas>
+        <div class="body-view">
+          <canvas id="body" aria-label="The cells in their own colours. Drag across a body to cut it."></canvas>
+          <p class="dish-full" id="dish-full" role="status" hidden>Dish full. Click Restart to cut again.</p>
+        </div>
       </figure>
       <figure>
         <figcaption>

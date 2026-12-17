@@ -177,6 +177,31 @@ figcaption strong {
   cursor: crosshair;
 }
 
+/* Once the dish holds as many worms as it can, the knife stops and a notice says so over the view. */
+.body-view {
+  position: relative;
+}
+
+.body-view.full #body {
+  cursor: not-allowed;
+}
+
+/* In the middle, where a full dish has a gap between its rows of worms. */
+.dish-full {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  padding: 7px 14px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 /* A 4 x 4 grid of squares: the memory as one colour in the top left 2 x 2, and the 12 hidden channels
    in the squares around it, in reading order. The whole is square, like the body panel beside it. */
 .memory-views {

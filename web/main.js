@@ -59,6 +59,7 @@ const EXAMPLES = [
 ];
 
 const body = document.querySelector("#body"); // the knife cuts here
+const dishFullNotice = document.querySelector("#dish-full");
 const memoryViews = document.querySelector("#memory-views");
 const tiles = Array.from({ length: HIDDEN }, (_, k) => {
   // A button that treats the channel. Outside treatment mode it is off and hidden from screen readers:
@@ -483,13 +484,18 @@ function drawKnife(context, scale) {
   context.stroke();
 }
 
+// Every slot is taken, so a cut has nowhere to put a new piece.
+const dishFull = () => demo.dish.slots.length === demo.dish.shape.maxBodies;
+
 function showStatus() {
   const { dish, treatments, stepCount } = demo;
   const now = performance.now();
   demo.stepTimes = demo.stepTimes.filter((t) => now - t < 1000);
   const bodies = dish.countBodies();
-  const { name, maxBodies } = dish.shape;
-  const full = dish.slots.length === maxBodies;
+  const { name } = dish.shape;
+  const full = dishFull();
+  body.parentElement.classList.toggle("full", full);
+  dishFullNotice.hidden = !full;
   const count = `${bodies} ${name}${bodies === 1 ? "" : "s"}${full ? " (dish full)" : ""}`;
   const pace = demo.running ? `${demo.stepTimes.length} steps/s` : "paused";
   // While treating, one slot can hold several worms, so the count of slots would mislead.
@@ -600,7 +606,7 @@ function cellPosition(event) {
 
 // The knife: a drag across the body panel cuts along a straight line when the pointer is released.
 body.addEventListener("pointerdown", (event) => {
-  if (!demo?.dish || demo.slide || demo.example || event.button !== 0) return;
+  if (!demo?.dish || demo.slide || demo.example || dishFull() || event.button !== 0) return;
   body.setPointerCapture(event.pointerId);
   const at = cellPosition(event);
   demo.stroke = { from: at, to: at };
